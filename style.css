@@ -1,0 +1,15 @@
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; margin: 0 auto; padding: 12px; max-width: 600px; }
+[hidden] { display: none !important; }
+button, input { font: inherit; padding: 12px; margin: 4px 0; box-sizing: border-box; }
+button, input:not([type="checkbox"]) { width: 100%; }
+.primary { background: #1565c0; color: #fff; border: 0; border-radius: 8px; }
+video { width: 100%; max-height: 40vh; background: #000; }
+#status { min-height: 1.5em; font-weight: 600; }
+details label { display: block; padding: 8px 0; }
+#list { list-style: none; padding: 0; }
+#list button { text-align: left; }
+#list small { display: block; opacity: .75; }
+dialog { width: min(92vw, 560px); box-sizing: border-box; }
+dialog label { display: block; }
+#editError { color: #c62828; }

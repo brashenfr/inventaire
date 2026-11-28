@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mon inventaire</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Mon inventaire</h1>
+
+<section>
+  <button id="btnStart" class="primary">Scanner à la chaîne</button>
+  <button id="btnStop" hidden>Arrêter le scan</button>
+  <video id="video" playsinline muted hidden></video>
+  <p id="status" role="status"></p>
+  <button id="btnCopy" hidden>Ajouter un 2e exemplaire</button>
+</section>
+
+<section>
+  <form id="manualForm">
+    <input id="manualIsbn" autocomplete="off" placeholder="ISBN à la main">
+    <button>Ajouter cet ISBN</button>
+  </form>
+  <button id="btnNoIsbn">Ajouter un livre sans ISBN</button>
+</section>
+
+<details>
+  <summary>Réglages</summary>
+  <label><input type="checkbox" id="optSound"> Son</label>
+  <label><input type="checkbox" id="optVibration"> Vibration</label>
+</details>
+
+<h2>Mes livres (<span id="count">0</span>)</h2>
+<ul id="list"></ul>
+
+<dialog id="editor">
+  <form id="editForm" method="dialog">
+    <label>ISBN <input name="isbn"></label>
+    <label>Titre <input name="title"></label>
+    <label>Auteur <input name="author"></label>
+    <label>Série <input name="series"></label>
+    <label>Tome <input name="volume"></label>
+    <label>Éditeur <input name="publisher"></label>
+    <label>Référence éditeur <input name="publisherRef"></label>
+    <label>Contient <input name="contains" placeholder="ex. tomes regroupés"></label>
+    <p id="editError" role="alert"></p>
+    <button type="button" id="btnSave" class="primary">Enregistrer</button>
+    <button type="button" id="btnCancel">Fermer sans modifier</button>
+    <button type="button" id="btnDelete">Supprimer ce livre</button>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
