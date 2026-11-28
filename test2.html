@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventaire - test des notices</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; }
+  button { font-size: 1rem; padding: 12px; margin: 4px 0; width: 100%; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #eee; color: #111; padding: 8px; }
+</style>
+</head>
+<body>
+<h1>Test des notices</h1>
+<button id="btnRun">1. Chercher les 5 livres</button>
+<button id="btnCopy">2. Copier le rapport</button>
+<pre id="log"></pre>
+
+<script>
+const ISBNS = ['9782290318454', '9782290320211', '9782290316290', '9782290337714', '9782857046271'];
+// Zones UNIMARC utiles : titre, éditeur, collection, série ou ensemble.
+const TAGS = ['200', '210', '214', '225', '410', '461', '500'];
+const $ = (id) => document.getElementById(id);
+const log = (msg) => { $('log').textContent += msg + '\n'; };
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function get(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res;
+}
+
+async function bnf(isbn, index = 'bib.isbn adj') {
+  const q = encodeURIComponent(index + ' "' + isbn + '"');
+  const res = await get('https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve' +
+    '&recordSchema=unimarcXchange&maximumRecords=3&query=' + q);
+  const xml = new DOMParser().parseFromString(await res.text(), 'text/xml');
+  const nodes = (root, tag) => [...root.getElementsByTagNameNS('*', tag)];
+  const count = nodes(xml, 'numberOfRecords')[0];
+  if (!count) throw new Error('réponse inattendue');
+  log('BnF (' + index + ') : ' + count.textContent + ' notice(s)');
+  if (count.textContent.trim() === '0' && index !== 'bib.fuzzyISBN all') {
+    await pause(1100);
+    return bnf(isbn, 'bib.fuzzyISBN all');
+  }
+  nodes(xml, 'recordData').forEach((record, i) => {
+    log(' Notice ' + (i + 1));
+    nodes(record, 'datafield')
+      .filter((f) => TAGS.includes(f.getAttribute('tag')))
+      .forEach((f) => {
+        const subs = nodes(f, 'subfield').map((s) => '$' + s.getAttribute('code') + ' ' + s.textContent.trim());
+        log('  ' + f.getAttribute('tag') + ' : ' + subs.join(' | '));
+      });
+  });
+}
+
+async function openLibrary(isbn) {
+  const res = await get('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:' + isbn);
+  const book = (await res.json())['ISBN:' + isbn];
+  log('Open Library : ' + (book ? book.title + (book.cover ? ' (avec couverture)' : ' (sans couverture)') : 'non trouvé'));
+}
+
+$('btnRun').onclick = async () => {
+  $('btnRun').disabled = true;
+  $('log').textContent = '';
+  for (const isbn of ISBNS) {
+    log('--- ' + isbn + ' ---');
+    try { await bnf(isbn); } catch (e) { log('BnF : ÉCHEC ' + e.message); }
+    try { await openLibrary(isbn); } catch (e) { log('Open Library : ÉCHEC ' + e.message); }
+    await pause(1100);
+  }
+  log('TERMINÉ');
+  $('btnRun').disabled = false;
+};
+
+$('btnCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('log').textContent); $('btnCopy').textContent = 'Rapport copié'; }
+  catch (e) { log('Copie impossible : sélectionne le texte à la main'); }
+};
+</script>
+</body>
+</html>
