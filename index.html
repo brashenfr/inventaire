@@ -31,6 +31,18 @@
   <label><input type="checkbox" id="optVibration"> Vibration</label>
 </details>
 
+<details id="backupSection">
+  <summary>Sauvegarde</summary>
+  <p id="lastBackup"></p>
+  <button type="button" id="btnBackup" class="primary">Sauvegarder (avec les photos)</button>
+  <button type="button" id="btnRestore">Restaurer une sauvegarde</button>
+  <input type="file" id="restoreInput" accept=".json,application/json" hidden>
+  <button type="button" id="btnCsv">Exporter pour un tableur (CSV)</button>
+  <p id="backupStatus" role="status"></p>
+  <p><small>Garde une copie de la sauvegarde ailleurs que sur ce téléphone.
+    Elle contient tout ton inventaire : ne la dépose pas sur un site public.</small></p>
+</details>
+
 <h2>Mes livres (<span id="count">0</span>)</h2>
 <ul id="list"></ul>
 

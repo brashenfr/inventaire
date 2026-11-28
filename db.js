@@ -73,3 +73,24 @@ export async function updateBook(id, change) {
 export const getLookup = (isbn) => run('readonly', (s) => s.get(isbn), CACHE);
 export const saveLookup = (entry) => run('readwrite', (s) => s.put(entry), CACHE);
 export const deleteLookup = (isbn) => run('readwrite', (s) => s.delete(isbn), CACHE);
+
+export const getAllLookups = () => run('readonly', (s) => s.getAll(), CACHE);
+
+// Restauration : ajoute seulement ce qui manque, en une seule transaction
+// (tout passe, ou rien).
+export async function addMissing(books, lookups) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE, CACHE], 'readwrite');
+    let added = 0;
+    const addIfAbsent = (name, key, value, done) => {
+      const store = tx.objectStore(name);
+      const req = store.get(key);
+      req.onsuccess = () => { if (!req.result) { store.add(value); done?.(); } };
+    };
+    tx.oncomplete = () => resolve(added);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+    for (const book of books) addIfAbsent(STORE, book.id, book, () => added++);
+    for (const entry of lookups) addIfAbsent(CACHE, entry.isbn, entry);
+  });
+}

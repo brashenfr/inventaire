@@ -1,6 +1,7 @@
 import { newBook, getBooks, findByIsbn, saveBook, updateBook, deleteBook, getLookup } from './db.js';
 import { startLookups, queueLookups, retryLookup } from './lookup.js';
 import { toIsbn13 } from './isbn.js';
+import { makeBackup, readBackup, applyBackup, makeCsv, download } from './backup.js';
 import { shrinkPhoto, showCover, releaseCover } from './cover.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
@@ -293,6 +294,67 @@ for (const [id, name] of [['optSound', 'sound'], ['optVibration', 'vibration']])
   $(id).checked = settings[name];
   $(id).onchange = () => { unlockAudio(); setSetting(name, $(id).checked); };
 }
+
+function showLastBackup() {
+  let date = null;
+  try { date = localStorage.getItem('lastBackup'); } catch {}
+  $('lastBackup').textContent = date
+    ? 'Dernière sauvegarde lancée le ' + new Date(date).toLocaleString('fr-FR')
+    : 'Aucune sauvegarde pour le moment';
+}
+showLastBackup();
+
+const backupStatus = (msg) => { $('backupStatus').textContent = msg; };
+
+$('btnBackup').onclick = async () => {
+  try {
+    backupStatus('Préparation...');
+    const { blob, count, photos } = await makeBackup();
+    download(blob, 'inventaire-sauvegarde', 'json');
+    try { localStorage.setItem('lastBackup', new Date().toISOString()); } catch {}
+    showLastBackup();
+    backupStatus(count + ' livre(s) et ' + photos + ' photo(s), ' +
+      (blob.size / 1048576).toFixed(1) + ' Mo. Vérifie le fichier dans tes téléchargements.');
+  } catch (e) { backupStatus('Erreur : ' + e.message); }
+};
+
+$('btnCsv').onclick = async () => {
+  try {
+    download(await makeCsv(), 'inventaire', 'csv');
+    backupStatus('Export CSV lancé (sans les photos, ne sert pas à restaurer)');
+  } catch (e) { backupStatus('Erreur : ' + e.message); }
+};
+
+$('btnRestore').onclick = () => $('restoreInput').click();
+$('restoreInput').onchange = async () => {
+  const [file] = $('restoreInput').files;
+  $('restoreInput').value = '';
+  if (!file) return;
+  stopScan();
+  try {
+    backupStatus('Lecture du fichier...');
+    const backup = await readBackup(file);
+    const summary = 'Sauvegarde du ' + new Date(backup.exportedAt).toLocaleString('fr-FR') +
+      '\n' + backup.total + ' livre(s), dont ' + backup.photos + ' avec photo' +
+      '\n' + backup.missing + ' absent(s) de l\'appli à ajouter';
+    if (!backup.missing) {
+      await applyBackup(backup);
+      backupStatus('Rien à ajouter : ces livres sont déjà là. Aucun livre modifié.');
+      return;
+    }
+    const warning = backup.sameIsbn
+      ? '\n\nAttention : ' + backup.sameIsbn + ' ont un ISBN déjà présent. Ils apparaîtront en double.'
+      : '';
+    if (!confirm(summary + warning + '\n\nLes livres présents ne seront pas modifiés. Restaurer ?')) {
+      backupStatus('Restauration annulée');
+      return;
+    }
+    const added = await applyBackup(backup);
+    backupStatus(added + ' livre(s) restauré(s)');
+    await refresh();
+    queueLookups();
+  } catch (e) { backupStatus('Restauration impossible : ' + e.message); }
+};
 
 // Demande à Chrome de ne pas effacer les données s'il manque de place.
 navigator.storage?.persist?.();
