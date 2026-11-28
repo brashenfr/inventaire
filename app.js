@@ -1,4 +1,5 @@
-import { newBook, getBooks, findByIsbn, saveBook, deleteBook } from './db.js';
+import { newBook, getBooks, findByIsbn, saveBook, updateBook, deleteBook, getLookup } from './db.js';
+import { startLookups, queueLookups, retryLookup } from './lookup.js';
 import { toIsbn13 } from './isbn.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
@@ -22,13 +23,25 @@ async function refresh() {
     const li = document.createElement('li');
     const button = document.createElement('button');
     const details = document.createElement('small');
-    button.textContent = book.title || 'À compléter';
+    const text = document.createElement('span');
+    text.textContent = book.title ||
+      (book.lookup === 'notfound' ? 'Introuvable : à compléter' : book.isbn ? 'Recherche en attente' : 'À compléter');
     details.textContent = [
       book.series && book.series + (book.volume ? ' ' + book.volume : ''),
       book.publisher, book.isbn || 'sans ISBN',
+      book.signed && 'dédicacé', book.customCover && 'couverture perso', book.ebook && 'numérique',
       new Date(book.addedAt).toLocaleDateString('fr-FR')
     ].filter(Boolean).join(' · ');
-    button.append(details);
+    text.append(details);
+    if (book.coverUrl) {
+      const img = document.createElement('img');
+      img.src = book.coverUrl;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.onerror = () => img.remove();
+      button.append(img);
+    }
+    button.append(text);
     button.onclick = () => openEditor(book);
     li.append(button);
     return li;
@@ -50,6 +63,7 @@ async function addIsbn(isbn) {
   status('Ajouté : ' + isbn);
   offerCopy(null);
   await refresh();
+  queueLookups();
   return book;
 }
 
@@ -104,29 +118,84 @@ $('btnCopy').onclick = async () => {
   offerCopy(null);
   try {
     const [first] = await findByIsbn(isbn);
-    const { id, addedAt, updatedAt, ...fields } = first ?? { isbn };
+    const { id, addedAt, updatedAt, signed, signedNote, customCover, customCoverNote,
+      ...fields } = first ?? { isbn };
     await saveBook(newBook(fields));
     status('2e exemplaire ou suivant ajouté');
     await refresh();
+    queueLookups();
   } catch (e) { showError(e); }
 };
+
+const inputs = () => [...form.querySelectorAll('input')];
+const read = (input) => (input.type === 'checkbox' ? input.checked : input.value.trim());
+function write(input, value) {
+  if (input.type === 'checkbox') input.checked = Boolean(value);
+  else input.value = value ?? '';
+}
+let shown = {};     // valeurs affichées à l'ouverture, pour repérer tes modifications
+let notices = [];
+
+async function showNotices(book) {
+  const cache = book.isbn ? await getLookup(book.isbn) : null;
+  if (editing?.id !== book.id) return;
+  notices = cache?.bnf?.notices ?? [];
+  $('noticeRow').hidden = notices.length < 2;
+  $('noticeSelect').replaceChildren(...notices.map((n, i) => new Option(
+    [n.title, n.volume, n.publisher, n.year].filter(Boolean).join(' · '), i)));
+}
 
 function openEditor(book) {
   stopScan();
   editing = book;
-  for (const input of form.querySelectorAll('input')) input.value = book[input.name] ?? '';
+  for (const input of inputs()) {
+    write(input, book[input.name]);
+    shown[input.name] = read(input);
+  }
   $('editError').textContent = '';
-  $('btnDelete').hidden = !book.addedAt || book.isDraft === true;
+  $('btnDelete').hidden = book.isDraft === true;
+  $('btnRetry').hidden = book.isDraft === true || !book.isbn;
+  $('noticeRow').hidden = true;
+  notices = [];
   $('editor').showModal();
+  showNotices(book).catch(showError);
 }
+
+// La recherche s'est terminée alors que la fiche est ouverte :
+// on complète les champs que tu n'as pas touchés.
+function updateOpenEditor(book) {
+  if (!$('editor').open || editing?.id !== book.id) return;
+  for (const input of inputs()) {
+    if (read(input) === shown[input.name]) {
+      write(input, book[input.name]);
+      shown[input.name] = read(input);
+    }
+  }
+  editing = book;
+  showNotices(book).catch(showError);
+}
+
+// Choisir une autre notice remplace les champs bibliographiques.
+$('noticeSelect').onchange = () => {
+  const notice = notices[$('noticeSelect').value];
+  for (const [key, value] of Object.entries(notice)) form.elements[key].value = value;
+};
+
+$('btnRetry').onclick = async () => {
+  try {
+    await retryLookup(editing);
+    $('editor').close();
+    status('Recherche relancée');
+    await refresh();
+  } catch (e) { $('editError').textContent = 'Erreur : ' + e.message; }
+};
 
 $('btnNoIsbn').onclick = () => openEditor({ ...newBook(), isDraft: true });
 $('btnCancel').onclick = () => $('editor').close();
 form.onsubmit = (event) => { event.preventDefault(); $('btnSave').click(); };
 
 $('btnSave').onclick = async () => {
-  const fields = Object.fromEntries(new FormData(form));
-  for (const key in fields) fields[key] = fields[key].trim();
+  const fields = Object.fromEntries(inputs().map((i) => [i.name, read(i)]));
   if (fields.isbn) {
     const isbn = toIsbn13(fields.isbn);
     if (!isbn) { $('editError').textContent = 'ISBN invalide'; return; }
@@ -137,14 +206,20 @@ $('btnSave').onclick = async () => {
     return;
   }
   const { isDraft, ...book } = editing;
+  const isbnChanged = fields.isbn !== book.isbn;
+  // Seuls les champs modifiés sont écrits, pour ne pas effacer ce que la recherche a rempli.
+  const changes = Object.fromEntries(Object.entries(fields).filter(([k, v]) => v !== shown[k]));
+  if (isbnChanged || isDraft) Object.assign(changes, { isbn: fields.isbn, lookup: '' });
   try {
-    if (fields.isbn && fields.isbn !== book.isbn && (await findByIsbn(fields.isbn)).length) {
+    if (fields.isbn && isbnChanged && (await findByIsbn(fields.isbn)).length) {
       if (!confirm('Cet ISBN est déjà dans la liste. Enregistrer quand même ?')) return;
     }
-    await saveBook({ ...book, ...fields });
+    if (isDraft) await saveBook({ ...book, ...changes });
+    else await updateBook(book.id, (current) => ({ ...current, ...changes }));
     $('editor').close();
     status('Livre enregistré');
     await refresh();
+    queueLookups();
   } catch (e) { $('editError').textContent = 'Erreur : ' + e.message; }
 };
 
@@ -166,4 +241,12 @@ for (const [id, name] of [['optSound', 'sound'], ['optVibration', 'vibration']])
 
 // Demande à Chrome de ne pas effacer les données s'il manque de place.
 navigator.storage?.persist?.();
-refresh().catch(showError);
+refresh()
+  .then(() => startLookups(async (book, failed) => {
+    if (book) {
+      updateOpenEditor(book);
+      if (failed) status('Recherche incomplète : nouvel essai plus tard');
+    }
+    await refresh();
+  }))
+  .catch(showError);
