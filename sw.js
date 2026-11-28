@@ -1,0 +1,51 @@
+// Mode hors connexion : garde une copie des fichiers de l'appli sur le téléphone.
+// Avec du réseau, la version en ligne passe toujours en premier (mises à jour) ;
+// sans réseau, ou s'il est trop lent, la copie est utilisée.
+// Tes livres ne sont pas ici : ils restent dans la base locale (db.js).
+const CACHE = 'inventaire-appli';
+const TIMEOUT_MS = 4000;
+
+// À compléter quand un fichier est ajouté à l'appli.
+const FILES = [
+  './', 'index.html', 'style.css', 'manifest.json',
+  'app.js', 'backup.js', 'classbox.js', 'classify.js', 'cover.js', 'coversearch.js', 'db.js',
+  'duplicates.js', 'feedback.js', 'install.js', 'isbn.js', 'list.js', 'lookup.js', 'scanner.js', 'series.js',
+  'tomepicker.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'
+];
+const SHELL = new Set(FILES.map((file) => new URL(file, self.location).pathname));
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE)
+    .then((cache) => cache.addAll(FILES.map((file) => new Request(file, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+async function answer(request, path) {
+  const cache = await caches.open(CACHE);
+  const saved = await cache.match(path);
+  const abort = new AbortController();
+  const timer = saved && setTimeout(() => abort.abort(), TIMEOUT_MS);
+  try {
+    // « no-cache » : on vérifie auprès du serveur que le fichier n'a pas changé.
+    const response = await fetch(request.url, { cache: 'no-cache', signal: abort.signal });
+    if (response.ok) {
+      await cache.put(path, response.clone()).catch(() => {});
+      return response;
+    }
+    return saved ?? response;
+  } catch (error) {
+    if (saved) return saved;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  // Les recherches (BnF, Open Library) et les autres pages ne passent pas par ici.
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (SHELL.has(url.pathname)) event.respondWith(answer(event.request, url.pathname));
+});

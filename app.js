@@ -6,6 +6,7 @@ import { shrinkPhoto, showCover, releaseCover } from './cover.js';
 import { selectBooks, choices, norm } from './list.js';
 import { findRelations, parseContains } from './duplicates.js';
 import { createTomePicker } from './tomepicker.js';
+import { setupInstall } from './install.js';
 import { createClassBox } from './classbox.js';
 import { ensureSuggestions, classifyAll } from './classify.js';
 import { searchCovers } from './coversearch.js';
@@ -503,6 +504,7 @@ function showLastBackup() {
     : 'Aucune sauvegarde pour le moment';
 }
 showLastBackup();
+setupInstall({ button: $('btnInstall'), offline: $('offline'), state: $('offlineState') });
 
 const backupStatus = (msg) => { $('backupStatus').textContent = msg; };
 

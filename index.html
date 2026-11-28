@@ -4,10 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mon inventaire</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1565c0">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <h1>Mon inventaire</h1>
+<p id="offline" role="status" hidden>Hors connexion : tes livres restent consultables. Les recherches automatiques reprendront avec le réseau.</p>
+<button type="button" id="btnInstall" hidden>Installer l'appli sur l'écran d'accueil</button>
 
 <section>
   <button id="btnStart" class="primary">Scanner à la chaîne</button>
@@ -29,6 +34,7 @@
   <summary>Réglages</summary>
   <label><input type="checkbox" id="optSound"> Son</label>
   <label><input type="checkbox" id="optVibration"> Vibration</label>
+  <p><small id="offlineState"></small></p>
 </details>
 
 <details id="backupSection">

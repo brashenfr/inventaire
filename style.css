@@ -29,4 +29,5 @@ dialog label { display: block; }
 #tomePicker summary, #classBox summary { padding: 12px 0; font-weight: 600; }
 #tomes label, #genreBoxes label { display: block; padding: 10px 0; }
 #tomes input, #genreBoxes input { width: 22px; height: 22px; vertical-align: middle; }
+#offline { font-weight: 600; border: 2px solid currentColor; border-radius: 8px; padding: 8px; }
 #pickInfo { min-height: 3em; margin: 4px 0; font-size: 0.9rem; }
