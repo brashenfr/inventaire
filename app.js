@@ -3,6 +3,7 @@ import { startLookups, queueLookups, retryLookup } from './lookup.js';
 import { toIsbn13 } from './isbn.js';
 import { makeBackup, readBackup, applyBackup, makeCsv, download } from './backup.js';
 import { shrinkPhoto, showCover, releaseCover } from './cover.js';
+import { searchCovers } from './coversearch.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
 
@@ -147,13 +148,17 @@ async function showNotices(book) {
 function renderCover() {
   const visible = showCover($('coverLarge'), editing, true);
   $('btnZoom').hidden = !visible;
+  const choice = editing.coverChoice;
   $('coverInfo').textContent = editing.photo ? 'Ta photo'
+    : choice ? 'Ton choix. Source : ' + (choice.source === 'BnF' ? 'Bibliothèque nationale de France' : choice.source) +
+      ', récupérée le ' + new Date(choice.date).toLocaleDateString('fr-FR')
     : !editing.coverUrl ? 'Pas d\'image proposée'
     : editing.coverHidden ? 'Image proposée masquée'
     : 'Image proposée par Open Library : elle peut venir d\'une autre édition';
+  $('btnDropChoice').hidden = Boolean(editing.photo) || !choice;
   $('btnPhoto').textContent = editing.photo ? 'Reprendre la photo' : 'Photographier ma couverture';
   $('btnRemovePhoto').hidden = !editing.photo;
-  $('btnHideCover').hidden = Boolean(editing.photo) || !editing.coverUrl;
+  $('btnHideCover').hidden = Boolean(editing.photo || choice) || !editing.coverUrl;
   $('btnHideCover').textContent = editing.coverHidden
     ? 'Réafficher l\'image proposée' : 'Masquer l\'image proposée';
 }
@@ -175,9 +180,10 @@ async function changeCover(target, changes) {
 const coverError = (e) => { $('editError').textContent = 'Erreur : ' + e.message; };
 
 $('btnPhoto').onclick = () => $('photoInput').click();
-$('photoInput').onchange = async () => {
-  const [file] = $('photoInput').files;
-  $('photoInput').value = '';
+$('btnGallery').onclick = () => $('galleryInput').click();
+$('photoInput').onchange = $('galleryInput').onchange = async (event) => {
+  const [file] = event.target.files;
+  event.target.value = '';
   if (!file) return;
   const target = editing;
   try {
@@ -185,6 +191,67 @@ $('photoInput').onchange = async () => {
     $('editError').textContent = '';
   } catch (e) { coverError(e); }
 };
+
+let search = 0;       // ignore les réponses d'une recherche abandonnée
+let candidate = null;
+
+function addCandidate(item) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  const img = document.createElement('img');
+  const label = document.createElement('small');
+  img.alt = 'Couverture proposée';
+  label.textContent = item.source + ' · ' + item.detail;
+  button.hidden = true;
+  // La proposition n'apparaît que si l'image existe vraiment.
+  img.onload = () => { if (img.naturalWidth > 20) button.hidden = false; else button.remove(); };
+  img.onerror = () => button.remove();
+  img.src = item.url;
+  button.append(img, label);
+  button.onclick = () => {
+    candidate = item;
+    $('previewImg').src = img.src;
+    $('previewInfo').textContent = label.textContent;
+    $('preview').showModal();
+  };
+  $('candidates').append(button);
+}
+
+$('btnSearchCovers').onclick = async () => {
+  const current = ++search;
+  // On cherche avec ce qui est affiché dans la fiche.
+  const book = { ...editing };
+  for (const name of ['title', 'author', 'publisher']) book[name] = form.elements[name].value.trim();
+  book.isbn = toIsbn13(form.elements.isbn.value) ?? '';
+  if (!book.isbn && !book.title) { $('editError').textContent = 'Saisis un titre ou un ISBN'; return; }
+  $('candidates').replaceChildren();
+  $('chooserStatus').textContent = 'Recherche en cours...';
+  $('chooser').showModal();
+  const done = 'Recherche terminée. Vérifie que l\'image correspond à ton édition. ' +
+    'Si rien ne convient, prends une photo.';
+  try {
+    await searchCovers(book, (list) => { if (current === search) list.forEach(addCandidate); });
+    if (current === search) $('chooserStatus').textContent = done;
+  } catch (e) {
+    if (current === search) {
+      $('chooserStatus').textContent = 'Recherche incomplète (' + e.message + '). Réessaie plus tard.';
+    }
+  }
+};
+$('chooser').onclose = () => { search++; };
+$('btnChooserClose').onclick = () => $('chooser').close();
+$('btnPreviewClose').onclick = () => $('preview').close();
+$('btnChoose').onclick = async () => {
+  if (editing.photo && !confirm('Ta photo sera retirée et remplacée par cette image. Continuer ?')) return;
+  const coverChoice = { url: candidate.url, source: candidate.source, date: new Date().toISOString() };
+  try {
+    await changeCover(editing, { coverChoice, photo: null });
+    $('preview').close();
+    $('chooser').close();
+  } catch (e) { $('previewInfo').textContent = 'Erreur : ' + e.message; }
+};
+$('btnDropChoice').onclick = () => changeCover(editing, { coverChoice: null }).catch(coverError);
+
 $('btnRemovePhoto').onclick = () => {
   if (confirm('Retirer ta photo ? Elle sera supprimée de l\'appli.')) {
     changeCover(editing, { photo: null }).catch(coverError);

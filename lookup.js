@@ -12,10 +12,11 @@ let listener = () => {};
 const retryAt = new Map();  // isbn -> pas de nouvel essai avant cet instant
 const cooldown = {};        // source -> pause après une erreur
 
-async function get(url) {
-  const wait = lastRequest + GAP_MS - Date.now();
+export async function get(url) {
+  // On réserve son créneau avant d'attendre, même si deux recherches se croisent.
+  lastRequest = Math.max(Date.now(), lastRequest + GAP_MS);
+  const wait = lastRequest - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  lastRequest = Date.now();
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), 15000);
   try {

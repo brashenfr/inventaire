@@ -36,6 +36,7 @@ async function restoreBook(raw) {
     if (typeof book[key] !== typeof value) throw new Error('champ « ' + key + ' » incorrect');
   }
   if (book.coverUrl && !book.coverUrl.startsWith('https://')) book.coverUrl = '';
+  if (book.coverChoice && !String(book.coverChoice.url).startsWith('https://')) book.coverChoice = null;
   if (book.photo) {
     if (typeof book.photo !== 'string' || !book.photo.startsWith('data:image/')) {
       throw new Error('photo illisible');
@@ -80,7 +81,7 @@ const COLUMNS = [
   ['signedNote', 'Note dédicace'], ['customCover', 'Couverture personnalisée'],
   ['customCoverNote', 'Note couverture'], ['ebook', 'Version numérique'],
   ['ebookNote', 'Note numérique'], ['photo', 'Photo personnelle'],
-  ['coverUrl', 'Image proposée'], ['coverHidden', 'Image masquée'], ['lookup', 'Recherche'],
+  ['coverUrl', 'Image proposée'], ['coverHidden', 'Image masquée'], ['coverChoice', 'Couverture choisie'], ['lookup', 'Recherche'],
   ['type', 'Type'], ['addedAt', 'Ajouté le'], ['updatedAt', 'Modifié le'], ['id', 'Identifiant']
 ];
 
@@ -89,6 +90,7 @@ function cell(key, value) {
   if (key === 'photo') text = value ? 'oui' : 'non';
   else if (['signed', 'customCover', 'ebook', 'coverHidden'].includes(key)) text = value ? 'oui' : 'non';
   else if ((key === 'addedAt' || key === 'updatedAt') && value) text = new Date(value).toLocaleString('fr-FR');
+  else if (key === 'coverChoice') text = value ? value.source + ' ' + value.url + ' ' + value.date : '';
   else text = String(value ?? '');
   // L'apostrophe empêche le tableur d'exécuter un texte comme une formule.
   if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;

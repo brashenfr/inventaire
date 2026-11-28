@@ -55,6 +55,10 @@
     <p id="coverInfo"></p>
     <button type="button" id="btnPhoto">Photographier ma couverture</button>
     <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+    <button type="button" id="btnGallery">Choisir une photo du téléphone</button>
+    <input type="file" id="galleryInput" accept="image/*" hidden>
+    <button type="button" id="btnSearchCovers">Chercher d'autres couvertures</button>
+    <button type="button" id="btnDropChoice" hidden>Annuler mon choix de couverture</button>
     <button type="button" id="btnRemovePhoto" hidden>Retirer ma photo</button>
     <button type="button" id="btnHideCover" hidden></button>
     <label id="noticeRow" hidden>Plusieurs notices BnF : choisis la bonne
@@ -80,6 +84,19 @@
     <button type="button" id="btnCancel">Fermer</button>
     <button type="button" id="btnDelete">Supprimer ce livre</button>
   </form>
+</dialog>
+
+<dialog id="chooser">
+  <button type="button" id="btnChooserClose">Revenir à la fiche</button>
+  <p id="chooserStatus" role="status"></p>
+  <div id="candidates"></div>
+</dialog>
+
+<dialog id="preview">
+  <img id="previewImg" alt="Couverture proposée">
+  <p id="previewInfo"></p>
+  <button type="button" id="btnChoose" class="primary">Choisir cette couverture</button>
+  <button type="button" id="btnPreviewClose">Retour aux propositions</button>
 </dialog>
 
 <dialog id="viewer">

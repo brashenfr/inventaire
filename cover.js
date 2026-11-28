@@ -28,16 +28,17 @@ export function showCover(img, book, large = false) {
     img.src = url;
     return true;
   }
-  if (book.coverUrl && !book.coverHidden) {
+  const address = book.coverChoice?.url || (!book.coverHidden && book.coverUrl);
+  if (address) {
     if (large) {
       // Grande version d'Open Library, sinon retour à la version moyenne.
       img.onerror = () => {
         img.onerror = () => { img.hidden = true; };
-        img.src = book.coverUrl;
+        img.src = address;
       };
-      img.src = book.coverUrl.replace(/-M\.jpg$/, '-L.jpg');
+      img.src = address.replace(/-M\.jpg(?=$|\?)/, '-L.jpg');
     } else {
-      img.src = book.coverUrl;
+      img.src = address;
     }
     return true;
   }
