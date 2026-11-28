@@ -57,13 +57,21 @@ function parseRecord(record) {
   };
 }
 
-async function askBnf(isbn) {
-  const q = encodeURIComponent('bib.fuzzyISBN all "' + isbn + '"');
+export const parseXml = (text) => new DOMParser().parseFromString(text, 'text/xml');
+
+// Une requête au catalogue de la BnF.
+export async function searchBnf(query, max, start = 1) {
   const text = await get('https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve' +
-    '&recordSchema=unimarcXchange&maximumRecords=5&query=' + q);
-  const xml = new DOMParser().parseFromString(text, 'text/xml');
-  if (!all(xml, 'numberOfRecords').length) throw new Error('réponse BnF inattendue');
-  const records = all(xml, 'recordData');
+    '&recordSchema=unimarcXchange&maximumRecords=' + max + '&startRecord=' + start +
+    '&query=' + encodeURIComponent(query));
+  const xml = parseXml(text);
+  const total = all(xml, 'numberOfRecords')[0];
+  if (!total) throw new Error('réponse BnF inattendue');
+  return { total: Number(total.textContent), records: all(xml, 'recordData') };
+}
+
+async function askBnf(isbn) {
+  const { records } = await searchBnf('bib.fuzzyISBN all "' + isbn + '"', 5);
   return {
     notices: records.map(parseRecord),
     // Les notices complètes sont conservées : aucune information n'est perdue.

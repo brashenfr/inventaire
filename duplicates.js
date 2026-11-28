@@ -19,7 +19,7 @@ export function parseContains(text = '') {
       if (to < from || to - from > 200) { valid = false; break; }
       for (let n = from; n <= to; n++) volumes.add(String(n));
     }
-    if (valid) parts.push({ series, volumes });
+    if (valid) parts.push({ series, name: match[1].trim(), volumes });
     else unread = true;
   }
   return { parts, unread };

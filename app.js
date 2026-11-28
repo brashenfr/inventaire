@@ -318,7 +318,7 @@ function checkContains() {
 }
 
 const picker = createTomePicker({
-  field: form.elements.contains, select: $('pickSeries'), otherRow: $('otherSeriesRow'),
+  details: $('tomePicker'), info: $('pickInfo'), field: form.elements.contains, select: $('pickSeries'), otherRow: $('otherSeriesRow'),
   otherInput: $('otherSeries'), box: $('tomes'), moreButton: $('btnMoreTomes'),
   onChange: checkContains
 });
@@ -342,10 +342,7 @@ function openEditor(book) {
   $('noticeRow').hidden = true;
   notices = [];
   checkContains();
-  $('tomePicker').open = false;
-  $('pickSeries').replaceChildren();
-  $('tomes').replaceChildren();
-  $('otherSeriesRow').hidden = $('btnMoreTomes').hidden = true;
+  picker.reset();
   loadPicker(book).catch(showError);
   $('relations').replaceChildren();
   showRelations(book).catch(showError);
@@ -364,7 +361,10 @@ function updateOpenEditor(book) {
       shown[input.name] = read(input);
     }
   }
+  const lookupArrived = !editing.lookup && book.lookup;
   editing = book;
+  // La notice vient d'arriver : on peut maintenant reconnaître le contenu.
+  if (lookupArrived) { picker.reset(); loadPicker(book).catch(showError); }
   renderCover();
   showRelations(book).catch(showError);
   showNotices(book).catch(showError);
@@ -404,6 +404,8 @@ $('btnSave').onclick = async () => {
   const isbnChanged = fields.isbn !== book.isbn;
   // Seuls les champs modifiés sont écrits, pour ne pas effacer ce que la recherche a rempli.
   const changes = Object.fromEntries(Object.entries(fields).filter(([k, v]) => v !== shown[k]));
+  // Après une reconnaissance validée, tes cases ne sont plus recochées d'office.
+  if (picker.wasFilledAuto()) changes.tomesChecked = true;
   if (isbnChanged || isDraft) Object.assign(changes, { isbn: fields.isbn, lookup: '' });
   try {
     if (fields.isbn && isbnChanged && (await findByIsbn(fields.isbn)).length) {
