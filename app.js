@@ -5,6 +5,7 @@ import { makeBackup, readBackup, applyBackup, makeCsv, download } from './backup
 import { shrinkPhoto, showCover, releaseCover } from './cover.js';
 import { selectBooks, choices, norm } from './list.js';
 import { findRelations, parseContains } from './duplicates.js';
+import { createTomePicker } from './tomepicker.js';
 import { searchCovers } from './coversearch.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
@@ -161,7 +162,7 @@ $('btnCopy').onclick = async () => {
   } catch (e) { showError(e); }
 };
 
-const inputs = () => [...form.querySelectorAll('input')];
+const inputs = () => [...form.querySelectorAll('input[name]')];
 const read = (input) => (input.type === 'checkbox' ? input.checked : input.value.trim());
 function write(input, value) {
   if (input.type === 'checkbox') input.checked = Boolean(value);
@@ -313,9 +314,20 @@ async function showRelations(book) {
 
 function checkContains() {
   $('containsInfo').textContent = parseContains(form.elements.contains.value).unread
-    ? 'Texte gardé, mais une partie ne pourra pas être comparée.' : '';
+    ? 'Ton texte libre est gardé. Seuls les tomes choisis ou numérotés sont comparés.' : '';
 }
-form.elements.contains.oninput = checkContains;
+
+const picker = createTomePicker({
+  field: form.elements.contains, select: $('pickSeries'), otherRow: $('otherSeriesRow'),
+  otherInput: $('otherSeries'), box: $('tomes'), moreButton: $('btnMoreTomes'),
+  onChange: checkContains
+});
+form.elements.contains.oninput = () => { checkContains(); picker.render(); };
+
+async function loadPicker(book) {
+  const books = await getBooks();
+  if (editing?.id === book.id) picker.load(books, book);
+}
 
 function openEditor(book) {
   stopScan();
@@ -330,6 +342,11 @@ function openEditor(book) {
   $('noticeRow').hidden = true;
   notices = [];
   checkContains();
+  $('tomePicker').open = false;
+  $('pickSeries').replaceChildren();
+  $('tomes').replaceChildren();
+  $('otherSeriesRow').hidden = $('btnMoreTomes').hidden = true;
+  loadPicker(book).catch(showError);
   $('relations').replaceChildren();
   showRelations(book).catch(showError);
   renderCover();
