@@ -57,6 +57,8 @@
     </select></label>
   <label>Série <select id="filterSeries"></select></label>
   <label>Éditeur <select id="filterPublisher"></select></label>
+  <label>Catégorie <select id="filterCategory"></select></label>
+  <label>Genre <select id="filterGenre"></select></label>
   <label>Afficher
     <select id="filterFlag">
       <option value="">Tous les livres</option>
@@ -96,6 +98,15 @@
     <label>Éditeur <input name="publisher"></label>
     <label>Référence éditeur <input name="publisherRef"></label>
     <label>Année <input name="year" inputmode="numeric"></label>
+    <details id="classBox">
+      <summary id="classSummary">Classement</summary>
+      <p id="classInfo"></p>
+      <label>Catégorie <select id="catSelect"></select></label>
+      <div id="genreBoxes"></div>
+      <label>Autres genres (séparés par des virgules) <input id="genreOther" autocomplete="off"></label>
+      <label id="classSeriesRow" class="check" hidden><input type="checkbox" id="classSeries"><span id="classSeriesText"></span></label>
+      <button type="button" id="btnClassAuto" hidden>Revenir au classement automatique</button>
+    </details>
     <details id="tomePicker">
       <summary>Plusieurs tomes dans ce livre ? Les choisir</summary>
       <label>Série contenue <select id="pickSeries"></select></label>

@@ -3,7 +3,7 @@ export const norm = (s = '') => s.normalize('NFD').replace(/\p{M}/gu, '').toLowe
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 const SEARCHED = ['title', 'author', 'series', 'volume', 'publisher', 'publisherRef', 'year',
-  'isbn', 'contains', 'signedNote', 'customCoverNote', 'ebookNote'];
+  'isbn', 'contains', 'category', 'genres', 'signedNote', 'customCoverNote', 'ebookNote'];
 
 const FLAGS = {
   signed: (b) => b.signed,
@@ -13,11 +13,16 @@ const FLAGS = {
   related: (b, related) => related?.has(b.id)
 };
 
-function matches(book, { text, series, publisher, flag, related }) {
+function matches(book, { text, series, publisher, category, genre, flag, related, classes }) {
+  // Classement affiché (ton choix ou proposition), sans modifier le livre.
+  const shown = classes?.get(book.id) ?? { category: '', genres: [] };
+  const values = { ...book, category: shown.category, genres: shown.genres.join(' ') };
+  if (category && norm(shown.category) !== category) return false;
+  if (genre && !shown.genres.some((g) => norm(g) === genre)) return false;
   if (series && norm(book.series) !== series) return false;
   if (publisher && norm(book.publisher) !== publisher) return false;
   if (flag && !FLAGS[flag](book, related)) return false;
-  const haystack = norm(SEARCHED.map((key) => book[key]).join(' '));
+  const haystack = norm(SEARCHED.map((key) => values[key]).join(' '));
   const compact = (book.isbn ?? '') + ' ';
   // Tous les mots doivent être présents ; un ISBN peut être saisi avec des tirets.
   const digits = text.replace(/[\s-]/g, '');

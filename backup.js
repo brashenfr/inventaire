@@ -1,5 +1,6 @@
 // Sauvegarde complète (JSON), restauration et export tableur (CSV).
 import { getBooks, getAllLookups, addMissing, newBook } from './db.js';
+import { classifyAll } from './classify.js';
 
 const FORMAT = 'inventaire';
 const VERSION = 1;
@@ -77,18 +78,18 @@ export const applyBackup = (backup) => addMissing(backup.books, backup.lookups);
 const COLUMNS = [
   ['isbn', 'ISBN'], ['title', 'Titre'], ['author', 'Auteur'], ['series', 'Série'],
   ['volume', 'Tome'], ['publisher', 'Éditeur'], ['publisherRef', 'Référence éditeur'],
-  ['year', 'Année'], ['contains', 'Contient'], ['signed', 'Dédicacé'],
+  ['year', 'Année'], ['contains', 'Contient'], ['category', 'Catégorie'], ['genres', 'Genres'], ['signed', 'Dédicacé'],
   ['signedNote', 'Note dédicace'], ['customCover', 'Couverture personnalisée'],
   ['customCoverNote', 'Note couverture'], ['ebook', 'Version numérique'],
   ['ebookNote', 'Note numérique'], ['photo', 'Photo personnelle'],
-  ['coverUrl', 'Image proposée'], ['coverHidden', 'Image masquée'], ['coverChoice', 'Couverture choisie'], ['lookup', 'Recherche'],
+  ['coverUrl', 'Image proposée'], ['coverHidden', 'Image masquée'], ['coverChoice', 'Couverture choisie'], ['lookup', 'Recherche'], ['classChosen', 'Classement choisi'],
   ['type', 'Type'], ['addedAt', 'Ajouté le'], ['updatedAt', 'Modifié le'], ['id', 'Identifiant']
 ];
 
 function cell(key, value) {
   let text;
   if (key === 'photo') text = value ? 'oui' : 'non';
-  else if (['signed', 'customCover', 'ebook', 'coverHidden'].includes(key)) text = value ? 'oui' : 'non';
+  else if (['signed', 'customCover', 'ebook', 'coverHidden', 'classChosen'].includes(key)) text = value ? 'oui' : 'non';
   else if ((key === 'addedAt' || key === 'updatedAt') && value) text = new Date(value).toLocaleString('fr-FR');
   else if (key === 'coverChoice') text = value ? value.source + ' ' + value.url + ' ' + value.date : '';
   else text = String(value ?? '');
@@ -100,7 +101,12 @@ function cell(key, value) {
 export async function makeCsv() {
   const books = await getBooks();
   const lines = [COLUMNS.map(([, label]) => '"' + label + '"').join(';')];
-  for (const book of books) lines.push(COLUMNS.map(([key]) => cell(key, book[key])).join(';'));
+  const classes = classifyAll(books);
+  for (const book of books) {
+    const shown = classes.get(book.id);
+    const row = { ...book, category: shown.category, genres: shown.genres.join(', ') };
+    lines.push(COLUMNS.map(([key]) => cell(key, row[key])).join(';'));
+  }
   // Le caractère de tête permet à Excel de lire correctement les accents.
   return new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
 }

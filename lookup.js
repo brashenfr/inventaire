@@ -169,6 +169,6 @@ export const queueLookups = () => { processQueue(); };
 export async function retryLookup(book) {
   await deleteLookup(book.isbn);
   retryAt.delete(book.isbn);
-  await updateBook(book.id, (current) => ({ ...current, lookup: '' }));
+  await updateBook(book.id, (current) => ({ ...current, lookup: '', auto: null }));
   processQueue();
 }

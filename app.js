@@ -6,6 +6,8 @@ import { shrinkPhoto, showCover, releaseCover } from './cover.js';
 import { selectBooks, choices, norm } from './list.js';
 import { findRelations, parseContains } from './duplicates.js';
 import { createTomePicker } from './tomepicker.js';
+import { createClassBox } from './classbox.js';
+import { ensureSuggestions, classifyAll } from './classify.js';
 import { searchCovers } from './coversearch.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
@@ -34,18 +36,25 @@ let rendering = 0;
 
 async function refresh() {
   const turn = ++rendering;
-  const all = await getBooks();
+  const all = await ensureSuggestions(await getBooks());
   if (turn !== rendering) return; // un affichage plus récent est en route
   $('count').textContent = all.length;
   fillFilter($('filterSeries'), all, 'series', 'Toutes les séries');
   fillFilter($('filterPublisher'), all, 'publisher', 'Tous les éditeurs');
+  const classes = classifyAll(all);
+  const shownClasses = [...classes.values()];
+  fillFilter($('filterCategory'), shownClasses, 'category', 'Toutes les catégories');
+  fillFilter($('filterGenre'), shownClasses.flatMap((c) => c.genres.map((genre) => ({ genre }))),
+    'genre', 'Tous les genres');
   const options = {
+    category: $('filterCategory').value, genre: $('filterGenre').value, classes,
     text: $('searchText').value, series: $('filterSeries').value,
     publisher: $('filterPublisher').value, flag: $('filterFlag').value, sort: $('sort').value
   };
   const relations = findRelations(all);
   const books = selectBooks(all, { ...options, related: relations });
-  const filtered = Boolean(norm(options.text) || options.series || options.publisher || options.flag);
+  const filtered = Boolean(norm(options.text) || options.series || options.publisher ||
+    options.category || options.genre || options.flag);
   $('shownCount').textContent = !filtered ? ''
     : books.length ? books.length + ' livre(s) affiché(s) sur ' + all.length : 'Aucun livre ne correspond';
   $('btnReset').hidden = !filtered;
@@ -57,8 +66,10 @@ async function refresh() {
     const text = document.createElement('span');
     text.textContent = book.title ||
       (book.lookup === 'notfound' ? 'Introuvable : à compléter' : book.isbn ? 'Recherche en attente' : 'À compléter');
+    const shownClass = classes.get(book.id);
     details.textContent = [
       book.author,
+      [shownClass.category, ...shownClass.genres].filter(Boolean).join(', '),
       book.series && book.series + (book.volume ? ' ' + book.volume : ''),
       book.publisher, book.isbn || 'sans ISBN',
       book.signed && 'dédicacé', book.customCover && 'couverture perso', book.ebook && 'numérique',
@@ -324,6 +335,18 @@ const picker = createTomePicker({
 });
 form.elements.contains.oninput = () => { checkContains(); picker.render(); };
 
+const classBox = createClassBox({
+  summary: $('classSummary'), info: $('classInfo'), select: $('catSelect'), box: $('genreBoxes'),
+  other: $('genreOther'), seriesRow: $('classSeriesRow'), seriesCheck: $('classSeries'),
+  seriesText: $('classSeriesText'), resetButton: $('btnClassAuto')
+});
+
+async function loadClass(book) {
+  const books = await ensureSuggestions(await getBooks());
+  const current = books.find((b) => b.id === book.id) ?? book;
+  if (editing?.id === book.id) classBox.load(books, current);
+}
+
 async function loadPicker(book) {
   const books = await getBooks();
   if (editing?.id === book.id) picker.load(books, book);
@@ -343,6 +366,9 @@ function openEditor(book) {
   notices = [];
   checkContains();
   picker.reset();
+  classBox.reset();
+  $('classBox').open = false;
+  loadClass(book).catch(showError);
   loadPicker(book).catch(showError);
   $('relations').replaceChildren();
   showRelations(book).catch(showError);
@@ -364,7 +390,12 @@ function updateOpenEditor(book) {
   const lookupArrived = !editing.lookup && book.lookup;
   editing = book;
   // La notice vient d'arriver : on peut maintenant reconnaître le contenu.
-  if (lookupArrived) { picker.reset(); loadPicker(book).catch(showError); }
+  if (lookupArrived) {
+    picker.reset();
+    loadPicker(book).catch(showError);
+    classBox.reset();
+    loadClass(book).catch(showError);
+  }
   renderCover();
   showRelations(book).catch(showError);
   showNotices(book).catch(showError);
@@ -406,13 +437,26 @@ $('btnSave').onclick = async () => {
   const changes = Object.fromEntries(Object.entries(fields).filter(([k, v]) => v !== shown[k]));
   // Après une reconnaissance validée, tes cases ne sont plus recochées d'office.
   if (picker.wasFilledAuto()) changes.tomesChecked = true;
-  if (isbnChanged || isDraft) Object.assign(changes, { isbn: fields.isbn, lookup: '' });
+  if (isbnChanged || isDraft) Object.assign(changes, { isbn: fields.isbn, lookup: '', auto: null });
+  const classing = classBox.result();
+  Object.assign(changes, classing.changes);
   try {
     if (fields.isbn && isbnChanged && (await findByIsbn(fields.isbn)).length) {
       if (!confirm('Cet ISBN est déjà dans la liste. Enregistrer quand même ?')) return;
     }
     if (isDraft) await saveBook({ ...book, ...changes });
     else await updateBook(book.id, (current) => ({ ...current, ...changes }));
+    if (classing.others.length) {
+      const differs = classing.others.some((b) => b.classChosen &&
+        (b.category !== changes.category || b.genres !== changes.genres));
+      const replace = !differs ||
+        confirm('Certains livres de la série ont déjà un autre classement choisi. Le remplacer ?');
+      const { category, genres } = changes;
+      // Si tu refuses, les livres déjà classés par toi restent tels quels.
+      for (const other of classing.others.filter((b) => replace || !b.classChosen)) {
+        await updateBook(other.id, (current) => ({ ...current, category, genres, classChosen: true }));
+      }
+    }
     $('editor').close();
     status('Livre enregistré');
     await refresh();
@@ -439,7 +483,7 @@ for (const [id, name] of [['optSound', 'sound'], ['optVibration', 'vibration']])
 try { $('sort').value = localStorage.getItem('sort') || 'recent'; } catch {}
 if (!$('sort').value) $('sort').value = 'recent';
 $('searchText').oninput = () => refresh().catch(showError);
-for (const id of ['filterSeries', 'filterPublisher', 'filterFlag']) {
+for (const id of ['filterSeries', 'filterPublisher', 'filterCategory', 'filterGenre', 'filterFlag']) {
   $(id).onchange = () => refresh().catch(showError);
 }
 $('sort').onchange = () => {
@@ -447,7 +491,7 @@ $('sort').onchange = () => {
   refresh().catch(showError);
 };
 $('btnReset').onclick = () => {
-  for (const id of ['searchText', 'filterSeries', 'filterPublisher', 'filterFlag']) $(id).value = '';
+  for (const id of ['searchText', 'filterSeries', 'filterPublisher', 'filterCategory', 'filterGenre', 'filterFlag']) $(id).value = '';
   refresh().catch(showError);
 };
 

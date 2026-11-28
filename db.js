@@ -45,6 +45,7 @@ export function newBook(fields = {}) {
     publisher: '', publisherRef: '', year: '', contains: '', coverUrl: '',
     signed: false, signedNote: '', customCover: false, customCoverNote: '',
     ebook: false, ebookNote: '', lookup: '',
+    category: '', genres: '', classChosen: false,
     addedAt: now, updatedAt: now, ...fields
   };
 }

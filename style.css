@@ -26,7 +26,7 @@ dialog label { display: block; }
 #previewImg { display: block; max-width: 100%; max-height: 55vh; margin: 0 auto; }
 #list small.relation { opacity: 1; font-weight: 600; }
 #relations:empty { display: none; }
-#tomePicker summary { padding: 12px 0; font-weight: 600; }
-#tomes label { display: block; padding: 10px 0; }
-#tomes input { width: 22px; height: 22px; vertical-align: middle; }
+#tomePicker summary, #classBox summary { padding: 12px 0; font-weight: 600; }
+#tomes label, #genreBoxes label { display: block; padding: 10px 0; }
+#tomes input, #genreBoxes input { width: 22px; height: 22px; vertical-align: middle; }
 #pickInfo { min-height: 3em; margin: 4px 0; font-size: 0.9rem; }
