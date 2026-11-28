@@ -44,6 +44,30 @@
 </details>
 
 <h2>Mes livres (<span id="count">0</span>)</h2>
+<input type="search" id="searchText" aria-label="Rechercher" placeholder="Rechercher : titre, auteur, série, ISBN...">
+<details>
+  <summary>Trier et filtrer</summary>
+  <label>Trier par
+    <select id="sort">
+      <option value="recent">Ajout le plus récent</option>
+      <option value="oldest">Ajout le plus ancien</option>
+      <option value="series">Série et tome</option>
+      <option value="title">Titre</option>
+      <option value="author">Auteur (tel qu'il est écrit)</option>
+    </select></label>
+  <label>Série <select id="filterSeries"></select></label>
+  <label>Éditeur <select id="filterPublisher"></select></label>
+  <label>Afficher
+    <select id="filterFlag">
+      <option value="">Tous les livres</option>
+      <option value="signed">Dédicacés</option>
+      <option value="customCover">Couverture personnalisée</option>
+      <option value="ebook">Avec version numérique</option>
+      <option value="incomplete">À compléter</option>
+    </select></label>
+</details>
+<p id="shownCount" role="status"></p>
+<button type="button" id="btnReset" hidden>Effacer la recherche et les filtres</button>
 <ul id="list"></ul>
 
 <dialog id="editor">

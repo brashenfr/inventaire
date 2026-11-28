@@ -3,6 +3,7 @@ import { startLookups, queueLookups, retryLookup } from './lookup.js';
 import { toIsbn13 } from './isbn.js';
 import { makeBackup, readBackup, applyBackup, makeCsv, download } from './backup.js';
 import { shrinkPhoto, showCover, releaseCover } from './cover.js';
+import { selectBooks, choices, norm } from './list.js';
 import { searchCovers } from './coversearch.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
@@ -19,9 +20,32 @@ function offerCopy(isbn) {
   $('btnCopy').hidden = !isbn;
 }
 
+function fillFilter(select, books, key, allLabel) {
+  const selected = select.value;
+  const options = choices(books, key);
+  select.replaceChildren(new Option(allLabel, ''), ...options.map(([id, label]) => new Option(label, id)));
+  // Si la valeur filtrée n'existe plus, on revient à « tout ».
+  select.value = options.some(([id]) => id === selected) ? selected : '';
+}
+
+let rendering = 0;
+
 async function refresh() {
-  const books = (await getBooks()).sort((a, b) => b.addedAt.localeCompare(a.addedAt));
-  $('count').textContent = books.length;
+  const turn = ++rendering;
+  const all = await getBooks();
+  if (turn !== rendering) return; // un affichage plus récent est en route
+  $('count').textContent = all.length;
+  fillFilter($('filterSeries'), all, 'series', 'Toutes les séries');
+  fillFilter($('filterPublisher'), all, 'publisher', 'Tous les éditeurs');
+  const options = {
+    text: $('searchText').value, series: $('filterSeries').value,
+    publisher: $('filterPublisher').value, flag: $('filterFlag').value, sort: $('sort').value
+  };
+  const books = selectBooks(all, options);
+  const filtered = Boolean(norm(options.text) || options.series || options.publisher || options.flag);
+  $('shownCount').textContent = !filtered ? ''
+    : books.length ? books.length + ' livre(s) affiché(s) sur ' + all.length : 'Aucun livre ne correspond';
+  $('btnReset').hidden = !filtered;
   $('list').querySelectorAll('img').forEach(releaseCover);
   $('list').replaceChildren(...books.map((book) => {
     const li = document.createElement('li');
@@ -31,6 +55,7 @@ async function refresh() {
     text.textContent = book.title ||
       (book.lookup === 'notfound' ? 'Introuvable : à compléter' : book.isbn ? 'Recherche en attente' : 'À compléter');
     details.textContent = [
+      book.author,
       book.series && book.series + (book.volume ? ' ' + book.volume : ''),
       book.publisher, book.isbn || 'sans ISBN',
       book.signed && 'dédicacé', book.customCover && 'couverture perso', book.ebook && 'numérique',
@@ -361,6 +386,21 @@ for (const [id, name] of [['optSound', 'sound'], ['optVibration', 'vibration']])
   $(id).checked = settings[name];
   $(id).onchange = () => { unlockAudio(); setSetting(name, $(id).checked); };
 }
+
+try { $('sort').value = localStorage.getItem('sort') || 'recent'; } catch {}
+if (!$('sort').value) $('sort').value = 'recent';
+$('searchText').oninput = () => refresh().catch(showError);
+for (const id of ['filterSeries', 'filterPublisher', 'filterFlag']) {
+  $(id).onchange = () => refresh().catch(showError);
+}
+$('sort').onchange = () => {
+  try { localStorage.setItem('sort', $('sort').value); } catch {}
+  refresh().catch(showError);
+};
+$('btnReset').onclick = () => {
+  for (const id of ['searchText', 'filterSeries', 'filterPublisher', 'filterFlag']) $(id).value = '';
+  refresh().catch(showError);
+};
 
 function showLastBackup() {
   let date = null;
