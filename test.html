@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventaire - test technique</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; }
+  button, input { font-size: 1rem; padding: 12px; margin: 4px 0; width: 100%; box-sizing: border-box; }
+  video { width: 100%; max-height: 45vh; background: #000; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #eee; color: #111; padding: 8px; }
+</style>
+</head>
+<body>
+<h1>Test technique</h1>
+
+<button id="btnFeedback">1. Tester le bip et la vibration</button>
+
+<button id="btnScan">2. Scanner un code-barres</button>
+<button id="btnStop" hidden>Arrêter la caméra</button>
+<video id="video" playsinline muted hidden></video>
+
+<input id="isbn" inputmode="text" placeholder="ISBN (rempli par le scan, ou saisi à la main)">
+<input id="key" type="password" autocomplete="off" placeholder="Clé Google Books (facultatif, non enregistrée)">
+<button id="btnLookup">3. Interroger les trois bases</button>
+
+<button id="btnCopy">4. Copier le rapport</button>
+<pre id="log"></pre>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let audio, stream, timer, busy = false;
+
+function log(msg) { $('log').textContent += msg + '\n'; }
+
+function beep(freq = 880, ms = 120) {
+  audio = audio || new AudioContext();
+  audio.resume();
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  gain.gain.value = 0.2;
+  osc.frequency.value = freq;
+  osc.connect(gain).connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + ms / 1000);
+}
+
+function vibrate(pattern) {
+  return navigator.vibrate ? navigator.vibrate(pattern) : false;
+}
+
+// Renvoie l'ISBN-13 si le code est un ISBN valide, sinon null.
+function toIsbn13(raw) {
+  let s = raw.replace(/[\s-]/g, '').toUpperCase();
+  if (/^\d{9}[\dX]$/.test(s)) {
+    const sum = [...s].reduce((a, c, i) => a + (c === 'X' ? 10 : Number(c)) * (10 - i), 0);
+    if (sum % 11 !== 0) return null;
+    s = '978' + s.slice(0, 9);
+    return s + checkDigit(s);
+  }
+  if (!/^97[89]\d{10}$/.test(s)) return null;
+  return checkDigit(s.slice(0, 12)) === s[12] ? s : null;
+}
+
+function checkDigit(first12) {
+  const sum = [...first12].reduce((a, c, i) => a + Number(c) * (i % 2 ? 3 : 1), 0);
+  return String((10 - (sum % 10)) % 10);
+}
+
+function stopCamera() {
+  clearTimeout(timer);
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  $('video').hidden = true;
+  $('btnStop').hidden = true;
+  $('btnScan').disabled = false;
+}
+
+async function startScan() {
+  if (!('BarcodeDetector' in window)) {
+    log('Scan : BarcodeDetector ABSENT sur ce navigateur');
+    return;
+  }
+  $('btnScan').disabled = true;
+  try {
+    const formats = await BarcodeDetector.getSupportedFormats();
+    if (!formats.includes('ean_13')) {
+      log('Scan : format ean_13 non pris en charge (' + formats.join(', ') + ')');
+      stopCamera();
+      return;
+    }
+    const detector = new BarcodeDetector({ formats: ['ean_13'] });
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }
+    });
+    const video = $('video');
+    video.srcObject = stream;
+    video.hidden = false;
+    $('btnStop').hidden = false;
+    await video.play();
+    log('Caméra : OK');
+    const started = Date.now();
+
+    const loop = async () => {
+      if (!stream) return;
+      try {
+        const codes = await detector.detect(video);
+        if (!stream) return;
+        if (codes.length) {
+          const raw = codes[0].rawValue;
+          const isbn = toIsbn13(raw);
+          const secs = ((Date.now() - started) / 1000).toFixed(1);
+          log('Code lu : ' + raw + (isbn ? ' (ISBN valide)' : ' (PAS un ISBN)') + ' en ' + secs + ' s');
+          if (isbn) { $('isbn').value = isbn; beep(); vibrate(100); }
+          else { beep(220, 300); vibrate([80, 60, 80]); }
+          stopCamera();
+          return;
+        }
+      } catch (e) {
+        log('Erreur de lecture : ' + e.name + ' - ' + e.message);
+        stopCamera();
+        return;
+      }
+      timer = setTimeout(loop, 200);
+    };
+    loop();
+  } catch (e) {
+    log('Erreur caméra/scan : ' + e.name + ' - ' + e.message);
+    stopCamera();
+  }
+}
+
+async function query(name, url, read) {
+  const started = Date.now();
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), 15000);
+  try {
+    const res = await fetch(url, { signal: abort.signal });
+    if (!res.ok) { log(name + ' : erreur HTTP ' + res.status); return; }
+    const result = await read(res);
+    log(name + ' : ' + (result || 'accessible, livre non trouvé') + ' (' + (Date.now() - started) + ' ms)');
+  } catch (e) {
+    log(name + ' : ÉCHEC ' + e.name + ' - ' + e.message);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function lookup() {
+  const isbn = toIsbn13($('isbn').value);
+  if (!isbn) { log('ISBN invalide : vérifie la saisie'); return; }
+  if (busy) return;
+  busy = true;
+  $('btnLookup').disabled = true;
+  log('--- Recherche ' + isbn + ' ---');
+
+  const bnfQuery = encodeURIComponent('bib.isbn adj "' + isbn + '"');
+  await query('BnF',
+    'https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve' +
+    '&recordSchema=dublincore&maximumRecords=1&query=' + bnfQuery,
+    async (res) => {
+      const xml = new DOMParser().parseFromString(await res.text(), 'text/xml');
+      const all = (tag) => [...xml.getElementsByTagNameNS('*', tag)].map((n) => n.textContent.trim());
+      if (!all('numberOfRecords').length) throw new Error('réponse inattendue');
+      const fields = ['title', 'creator', 'publisher', 'description'];
+      return fields.flatMap((f) => all(f).map((v) => '\n  ' + f + ' : ' + v)).join('');
+    });
+
+  await query('Open Library',
+    'https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:' + isbn,
+    async (res) => {
+      const book = (await res.json())['ISBN:' + isbn];
+      return book && book.title + (book.cover ? ' (avec couverture)' : ' (sans couverture)');
+    });
+
+  const key = $('key').value.trim();
+  if (key) {
+    await query('Google Books',
+      'https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn + '&key=' + encodeURIComponent(key),
+      async (res) => {
+        const item = (await res.json()).items?.[0];
+        return item && item.volumeInfo.title + (item.volumeInfo.imageLinks ? ' (avec couverture)' : ' (sans couverture)');
+      });
+  } else {
+    log('Google Books : non testé (pas de clé)');
+  }
+
+  setTimeout(() => { busy = false; $('btnLookup').disabled = false; }, 1000);
+}
+
+$('btnFeedback').onclick = () => {
+  try { beep(); log('Bip : demandé (l\'as-tu entendu ?)'); }
+  catch (e) { log('Bip : ÉCHEC ' + e.message); }
+  log('Vibration : ' + (vibrate(200) ? 'demandée (l\'as-tu sentie ?)' : 'non disponible'));
+};
+$('btnScan').onclick = startScan;
+$('btnStop').onclick = stopCamera;
+$('btnLookup').onclick = lookup;
+$('btnCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('log').textContent); $('btnCopy').textContent = 'Rapport copié'; }
+  catch (e) { log('Copie impossible : sélectionne le texte à la main'); }
+};
+
+log('HTTPS : ' + (window.isSecureContext ? 'OK' : 'NON (la caméra sera bloquée)'));
+log('Navigateur : ' + navigator.userAgent);
+</script>
+</body>
+</html>
