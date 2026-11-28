@@ -1,6 +1,7 @@
 import { newBook, getBooks, findByIsbn, saveBook, updateBook, deleteBook, getLookup } from './db.js';
 import { startLookups, queueLookups, retryLookup } from './lookup.js';
 import { toIsbn13 } from './isbn.js';
+import { shrinkPhoto, showCover, releaseCover } from './cover.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
 
@@ -19,6 +20,7 @@ function offerCopy(isbn) {
 async function refresh() {
   const books = (await getBooks()).sort((a, b) => b.addedAt.localeCompare(a.addedAt));
   $('count').textContent = books.length;
+  $('list').querySelectorAll('img').forEach(releaseCover);
   $('list').replaceChildren(...books.map((book) => {
     const li = document.createElement('li');
     const button = document.createElement('button');
@@ -33,14 +35,10 @@ async function refresh() {
       new Date(book.addedAt).toLocaleDateString('fr-FR')
     ].filter(Boolean).join(' · ');
     text.append(details);
-    if (book.coverUrl) {
-      const img = document.createElement('img');
-      img.src = book.coverUrl;
-      img.alt = '';
-      img.loading = 'lazy';
-      img.onerror = () => img.remove();
-      button.append(img);
-    }
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    if (showCover(img, book)) button.append(img);
     button.append(text);
     button.onclick = () => openEditor(book);
     li.append(button);
@@ -118,7 +116,7 @@ $('btnCopy').onclick = async () => {
   offerCopy(null);
   try {
     const [first] = await findByIsbn(isbn);
-    const { id, addedAt, updatedAt, signed, signedNote, customCover, customCoverNote,
+    const { id, addedAt, updatedAt, signed, signedNote, customCover, customCoverNote, photo,
       ...fields } = first ?? { isbn };
     await saveBook(newBook(fields));
     status('2e exemplaire ou suivant ajouté');
@@ -145,6 +143,61 @@ async function showNotices(book) {
     [n.title, n.volume, n.publisher, n.year].filter(Boolean).join(' · '), i)));
 }
 
+function renderCover() {
+  const visible = showCover($('coverLarge'), editing, true);
+  $('btnZoom').hidden = !visible;
+  $('coverInfo').textContent = editing.photo ? 'Ta photo'
+    : !editing.coverUrl ? 'Pas d\'image proposée'
+    : editing.coverHidden ? 'Image proposée masquée'
+    : 'Image proposée par Open Library : elle peut venir d\'une autre édition';
+  $('btnPhoto').textContent = editing.photo ? 'Reprendre la photo' : 'Photographier ma couverture';
+  $('btnRemovePhoto').hidden = !editing.photo;
+  $('btnHideCover').hidden = Boolean(editing.photo) || !editing.coverUrl;
+  $('btnHideCover').textContent = editing.coverHidden
+    ? 'Réafficher l\'image proposée' : 'Masquer l\'image proposée';
+}
+
+// La couverture est enregistrée tout de suite. Pour un nouveau livre sans ISBN,
+// elle l'est en même temps que la fiche.
+async function changeCover(target, changes) {
+  if (target.isDraft) {
+    Object.assign(target, changes);
+  } else {
+    const saved = await updateBook(target.id, (current) => ({ ...current, ...changes }));
+    if (!saved) return;
+    if (editing.id === saved.id) editing = saved;
+    await refresh();
+  }
+  if (editing.id === target.id) renderCover();
+}
+
+const coverError = (e) => { $('editError').textContent = 'Erreur : ' + e.message; };
+
+$('btnPhoto').onclick = () => $('photoInput').click();
+$('photoInput').onchange = async () => {
+  const [file] = $('photoInput').files;
+  $('photoInput').value = '';
+  if (!file) return;
+  const target = editing;
+  try {
+    await changeCover(target, { photo: await shrinkPhoto(file) });
+    $('editError').textContent = '';
+  } catch (e) { coverError(e); }
+};
+$('btnRemovePhoto').onclick = () => {
+  if (confirm('Retirer ta photo ? Elle sera supprimée de l\'appli.')) {
+    changeCover(editing, { photo: null }).catch(coverError);
+  }
+};
+$('btnHideCover').onclick = () =>
+  changeCover(editing, { coverHidden: !editing.coverHidden }).catch(coverError);
+
+$('btnZoom').onclick = () => {
+  showCover($('viewerImg'), editing, true);
+  $('viewer').showModal();
+};
+$('btnViewerClose').onclick = () => $('viewer').close();
+
 function openEditor(book) {
   stopScan();
   editing = book;
@@ -157,6 +210,7 @@ function openEditor(book) {
   $('btnRetry').hidden = book.isDraft === true || !book.isbn;
   $('noticeRow').hidden = true;
   notices = [];
+  renderCover();
   $('editor').showModal();
   showNotices(book).catch(showError);
 }
@@ -172,6 +226,7 @@ function updateOpenEditor(book) {
     }
   }
   editing = book;
+  renderCover();
   showNotices(book).catch(showError);
 }
 

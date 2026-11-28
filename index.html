@@ -36,6 +36,15 @@
 
 <dialog id="editor">
   <form id="editForm" method="dialog">
+    <button type="button" id="btnZoom" aria-label="Voir la couverture en plein écran" hidden>
+      <img id="coverLarge" alt="Couverture">
+      <small>Touche l'image pour l'agrandir</small>
+    </button>
+    <p id="coverInfo"></p>
+    <button type="button" id="btnPhoto">Photographier ma couverture</button>
+    <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+    <button type="button" id="btnRemovePhoto" hidden>Retirer ma photo</button>
+    <button type="button" id="btnHideCover" hidden></button>
     <label id="noticeRow" hidden>Plusieurs notices BnF : choisis la bonne
       <select id="noticeSelect"></select></label>
     <label>ISBN <input name="isbn"></label>
@@ -56,9 +65,14 @@
     <p id="editError" role="alert"></p>
     <button type="button" id="btnSave" class="primary">Enregistrer</button>
     <button type="button" id="btnRetry">Relancer la recherche</button>
-    <button type="button" id="btnCancel">Fermer sans modifier</button>
+    <button type="button" id="btnCancel">Fermer</button>
     <button type="button" id="btnDelete">Supprimer ce livre</button>
   </form>
+</dialog>
+
+<dialog id="viewer">
+  <button type="button" id="btnViewerClose" class="primary">Fermer l'image</button>
+  <img id="viewerImg" alt="Couverture en plein écran">
 </dialog>
 
 <script type="module" src="app.js"></script>
