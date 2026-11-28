@@ -64,6 +64,7 @@
       <option value="customCover">Couverture personnalisée</option>
       <option value="ebook">Avec version numérique</option>
       <option value="incomplete">À compléter</option>
+      <option value="related">Doublons et éditions</option>
     </select></label>
 </details>
 <p id="shownCount" role="status"></p>
@@ -95,7 +96,11 @@
     <label>Éditeur <input name="publisher"></label>
     <label>Référence éditeur <input name="publisherRef"></label>
     <label>Année <input name="year" inputmode="numeric"></label>
-    <label>Contient <input name="contains" placeholder="ex. tomes regroupés"></label>
+    <label>Contient <input name="contains" placeholder="Série 1 à 3"></label>
+    <small>Pour comparer avec tes autres livres : nom exact de la série puis les numéros
+      (« 1, 2, 3 » ou « 1 à 3 »). Sépare deux séries par un point-virgule.</small>
+    <p id="containsInfo"></p>
+    <ul id="relations"></ul>
     <label class="check"><input type="checkbox" name="signed"> Dédicacé par l'auteur</label>
     <input name="signedNote" aria-label="Note sur la dédicace" placeholder="Dédicace : auteur, date, lieu...">
     <label class="check"><input type="checkbox" name="customCover"> Couverture personnalisée</label>

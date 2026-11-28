@@ -9,13 +9,14 @@ const FLAGS = {
   signed: (b) => b.signed,
   customCover: (b) => b.customCover,
   ebook: (b) => b.ebook,
-  incomplete: (b) => !b.title || b.lookup === 'notfound'
+  incomplete: (b) => !b.title || b.lookup === 'notfound',
+  related: (b, related) => related?.has(b.id)
 };
 
-function matches(book, { text, series, publisher, flag }) {
+function matches(book, { text, series, publisher, flag, related }) {
   if (series && norm(book.series) !== series) return false;
   if (publisher && norm(book.publisher) !== publisher) return false;
-  if (flag && !FLAGS[flag](book)) return false;
+  if (flag && !FLAGS[flag](book, related)) return false;
   const haystack = norm(SEARCHED.map((key) => book[key]).join(' '));
   const compact = (book.isbn ?? '') + ' ';
   // Tous les mots doivent être présents ; un ISBN peut être saisi avec des tirets.

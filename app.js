@@ -4,6 +4,7 @@ import { toIsbn13 } from './isbn.js';
 import { makeBackup, readBackup, applyBackup, makeCsv, download } from './backup.js';
 import { shrinkPhoto, showCover, releaseCover } from './cover.js';
 import { selectBooks, choices, norm } from './list.js';
+import { findRelations, parseContains } from './duplicates.js';
 import { searchCovers } from './coversearch.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
@@ -41,7 +42,8 @@ async function refresh() {
     text: $('searchText').value, series: $('filterSeries').value,
     publisher: $('filterPublisher').value, flag: $('filterFlag').value, sort: $('sort').value
   };
-  const books = selectBooks(all, options);
+  const relations = findRelations(all);
+  const books = selectBooks(all, { ...options, related: relations });
   const filtered = Boolean(norm(options.text) || options.series || options.publisher || options.flag);
   $('shownCount').textContent = !filtered ? ''
     : books.length ? books.length + ' livre(s) affiché(s) sur ' + all.length : 'Aucun livre ne correspond';
@@ -62,6 +64,13 @@ async function refresh() {
       new Date(book.addedAt).toLocaleDateString('fr-FR')
     ].filter(Boolean).join(' · ');
     text.append(details);
+    const found = relations.get(book.id);
+    if (found) {
+      const note = document.createElement('small');
+      note.className = 'relation';
+      note.textContent = found[0] + (found.length > 1 ? ' (+' + (found.length - 1) + ', voir la fiche)' : '');
+      text.append(note);
+    }
     const img = document.createElement('img');
     img.alt = '';
     img.loading = 'lazy';
@@ -291,6 +300,23 @@ $('btnZoom').onclick = () => {
 };
 $('btnViewerClose').onclick = () => $('viewer').close();
 
+// Remarques d'après les fiches enregistrées.
+async function showRelations(book) {
+  const found = findRelations(await getBooks()).get(book.id) ?? [];
+  if (editing?.id !== book.id) return;
+  $('relations').replaceChildren(...found.map((text) => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    return li;
+  }));
+}
+
+function checkContains() {
+  $('containsInfo').textContent = parseContains(form.elements.contains.value).unread
+    ? 'Texte gardé, mais une partie ne pourra pas être comparée.' : '';
+}
+form.elements.contains.oninput = checkContains;
+
 function openEditor(book) {
   stopScan();
   editing = book;
@@ -303,6 +329,9 @@ function openEditor(book) {
   $('btnRetry').hidden = book.isDraft === true || !book.isbn;
   $('noticeRow').hidden = true;
   notices = [];
+  checkContains();
+  $('relations').replaceChildren();
+  showRelations(book).catch(showError);
   renderCover();
   $('editor').showModal();
   showNotices(book).catch(showError);
@@ -320,6 +349,7 @@ function updateOpenEditor(book) {
   }
   editing = book;
   renderCover();
+  showRelations(book).catch(showError);
   showNotices(book).catch(showError);
 }
 
