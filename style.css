@@ -211,3 +211,7 @@ dialog { width: min(92vw, 560px); box-sizing: border-box; border: 0; border-radi
 #readPanel button small, #readPanel button span { display: block; }
 #readPanel button span { font-size: 18px; }
 #btnRead { margin-bottom: 8px; }
+#viewScan.reading #sessionCount, #viewScan.reading #session, #viewScan.reading #btnCopy,
+#viewScan.reading #btnRead, #viewScan.reading #manualBox { display: none; }
+.badge.complete { white-space: nowrap; }
+#viewScan.reading #btnJoin { display: none; }

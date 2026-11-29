@@ -33,7 +33,7 @@ export async function showCompletion(card, collection, books) {
 
 function markComplete(card) {
   const badge = card.querySelector('.badge');
-  badge.textContent = 'Complet · ' + badge.textContent;
+  badge.textContent = 'Complet · ' + badge.textContent.split(' ')[0];
   badge.classList.add('complete');
   card.querySelector('.sr small').textContent += ', complète';
 }

@@ -10,15 +10,16 @@ import { setupInstall } from './install.js';
 import { createClassBox } from './classbox.js';
 import { ensureSuggestions, classifyAll } from './classify.js';
 import { searchCovers } from './coversearch.js';
-import { startScanner, stopScanner } from './scanner.js';
+import { startScanner, stopScanner, pauseDetection, grabFrame } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
 import { createViews } from './views.js';
 import { createAuthorPage } from './authorpage.js';
 import { identify, fullName } from './author.js';
-import { groupLibrary, collectionOf } from './collections.js';
+import { groupLibrary, collectionOf, ownedVolumes } from './collections.js';
 import { showCompletion } from './completion.js';
+import { findJoins, readHints, joinPlan } from './join.js';
 import { createReader } from './reader.js';
-import { authorKey } from './series.js';
+import { authorKey, getCatalogue } from './series.js';
 import { createSeriesPage } from './seriespage.js';
 import { createTorch } from './torch.js';
 import { bookCard, collectionCard, coverColor, renderChips, renderSheet, renderSession } from './design.js';
@@ -43,6 +44,47 @@ async function showSession() {
   renderSession($('sessionCount'), $('session'), session, await getBooks(), openEditor);
 }
 
+let pendingJoin = null; // rangement proposé après un doublon
+
+function offerJoin(join) {
+  pendingJoin = join;
+  $('btnJoin').hidden = !join;
+  if (!join) return;
+  $('btnJoin').textContent = 'Ranger dans « ' + join.name + ' »' +
+    (join.number ? ' (tome ' + join.number + ')' : '');
+}
+
+async function applyJoin({ id, name, number, changes }) {
+  offerJoin(null);
+  offerCopy(null);
+  await updateBook(id, (current) => ({ ...current, ...changes }));
+  signal('success');
+  await refresh();
+  await showSession();
+  status('Rangé dans « ' + name + ' »' + (number ? ', tome ' + number : '') +
+    ' : ce livre était déjà dans ta liste.');
+}
+
+// Renvoie true si le doublon a été rangé dans la collection d'où part le scan.
+async function handleWanted(book) {
+  offerJoin(null);
+  if (!wanted) return false;
+  const books = await getBooks();
+  // Le tome visé a été trouvé entre-temps : on ne le propose plus au livre suivant.
+  if (wanted.number && ownedVolumes(wanted.key, books).has(wanted.number)) wanted.number = 0;
+  const member = books.find((b) => collectionOf(b)?.key === wanted.key);
+  let catalogue = {};
+  try { catalogue = await getCatalogue(wanted.name, member?.author ?? ''); } catch {}
+  const plan = joinPlan(book, wanted, books, catalogue);
+  if (!plan) return false;
+  const join = { id: book.id, name: wanted.name, number: plan.number, changes: plan.changes };
+  if (!plan.sure) { offerJoin(join); return false; }
+  await applyJoin(join);
+  return true;
+}
+
+$('btnJoin').onclick = () => { if (pendingJoin) applyJoin(pendingJoin).catch(showError); };
+
 function offerCopy(isbn) {
   duplicateIsbn = isbn;
   $('btnCopy').hidden = !isbn;
@@ -58,9 +100,23 @@ function fillFilter(select, books, key, allLabel) {
 
 let rendering = 0;
 
+// Les tomes dont la série manque rejoignent la collection qui porte leur titre.
+async function joinStrays(books) {
+  // Deux tours : une collection créée au premier peut accueillir d'autres livres au second.
+  for (let round = 0; round < 2; round++) {
+    const joins = findJoins(books, await readHints(books));
+    if (!joins.length) break;
+    for (const { book, changes } of joins) {
+      await updateBook(book.id, (current) => (current.series ? current : { ...current, ...changes }));
+    }
+    books = await getBooks();
+  }
+  return books;
+}
+
 async function refresh() {
   const turn = ++rendering;
-  const all = await ensureSuggestions(await getBooks());
+  const all = await ensureSuggestions(await joinStrays(await getBooks()));
   if (turn !== rendering) return; // un affichage plus récent est en route
   $('count').textContent = all.length;
   if (views.current() === 'scan') showSession().catch(showError);
@@ -118,8 +174,13 @@ for (const [id, value] of [['modeCollections', 'collections'], ['modeBooks', 'bo
 
 const seriesPage = createSeriesPage({
   title: $('seriesTitle'), summary: $('seriesSummary'), tiles: $('seriesTiles'),
-  missingButton: $('btnMissing'), status: $('seriesStatus'), list: $('seriesList'),
-  openBook: (book) => openEditor(book)
+  missingButton: $('btnMissing'), scanButton: $('btnSeriesScan'), status: $('seriesStatus'),
+  list: $('seriesList'), openBook: (book) => openEditor(book), scan: (target) => openScan(target),
+  join: async (id, changes) => {
+    await updateBook(id, (current) => ({ ...current, ...changes }));
+    await refresh();
+    status('Livre rangé dans la collection');
+  }
 });
 
 const openSeries = (key) => views.show('series', key);
@@ -170,11 +231,13 @@ async function addIsbn(isbn) {
     showSession().catch(showError);
     status('Déjà dans la liste : ' + describe(existing[0]));
     offerCopy(isbn);
+    if (existing.length === 1) await handleWanted(existing[0]);
     return null;
   }
   const book = newBook({ isbn });
   await saveBook(book);
   signal('success');
+  offerJoin(null);
   session.unshift({ kind: 'added', isbn, id: book.id });
   showSession().catch(showError);
   status('Ajouté : ' + isbn);
@@ -198,26 +261,30 @@ function stopCamera() {
   $('video').hidden = true;
 }
 
-// Pendant la photo d'un ISBN imprimé, Android masque l'appli : on reste sur l'écran de scan.
-let takingPhoto = false;
 const resumeCamera = () => {
   if (views.current() === 'scan' && !$('manualBox').open && !$('editor').open) startCamera();
 };
-const reader = createReader({ button: $('btnRead'), input: $('readInput'), panel: $('readPanel') }, {
-  onStart: () => { takingPhoto = true; stopCamera(); },
-  onShot: () => { takingPhoto = false; },
-  onDone: () => { takingPhoto = false; resumeCamera(); },
+const reader = createReader({ button: $('btnRead'), panel: $('readPanel'), screen: $('viewScan') }, {
+  onAim: () => {
+    pauseDetection(true);
+    status('Lecture d\'un ISBN imprimé');
+    if ($('manualBox').open) $('manualBox').open = false; // la caméra repart avec le volet fermé
+    else if (!$('video').srcObject) startCamera();
+  },
+  grab: grabFrame,
+  onShot: () => stopCamera(),
+  onDone: () => { pauseDetection(false); resumeCamera(); status('Place le code-barres dans le cadre'); },
   onChoose: (isbn) => {
-    takingPhoto = false;
+    pauseDetection(false);
     addIsbn(isbn).catch(showError).finally(resumeCamera);
   },
   onError: showError
 });
 
-// Ferme l'écran de scan s'il est ouvert.
+// Ferme l'écran de scan s'il est ouvert, et revient à l'écran d'où il a été lancé.
 function stopScan() {
   stopCamera();
-  if (views.current() === 'scan') views.show('home');
+  if (views.current() === 'scan') views.back();
 }
 
 const views = createViews({
@@ -225,8 +292,8 @@ const views = createViews({
   nav: $('nav'), buttons: { home: $('navHome'), settings: $('navSettings') },
   onLeave: (name) => {
     if (name !== 'scan') return;
-    takingPhoto = false;
     reader.clear();
+    pauseDetection(false);
     stopCamera();
   },
   onEnter: (name, arg) => { enterScreen(name, arg).catch(showError); }
@@ -234,11 +301,14 @@ const views = createViews({
 
 let cameraTurn = 0;
 
+let wanted = null; // la collection (et le tome) visés quand le scan part de sa page
+const wantedLabel = () => (!wanted ? '' : '« ' + wanted.name + ' »' + (wanted.number ? ', tome ' + wanted.number : ''));
+
 async function startCamera() {
   const turn = ++cameraTurn;
   $('camera').hidden = false;
   $('video').hidden = false;
-  status('Place le code-barres dans le cadre');
+  status((wanted ? wantedLabel() + ' : place' : 'Place') + ' le code-barres dans le cadre');
   try {
     await startScanner($('video'), async (raw) => {
       const isbn = toIsbn13(raw);
@@ -256,7 +326,9 @@ async function startCamera() {
   }
 }
 
-$('btnStart').onclick = () => {
+function openScan(target = null) {
+  wanted = target;
+  offerJoin(null);
   unlockAudio();
   session = [];
   offerCopy(null);
@@ -265,7 +337,8 @@ $('btnStart').onclick = () => {
   views.show('scan');
   showSession().catch(showError);
   startCamera();
-};
+}
+$('btnStart').onclick = () => openScan();
 
 // Saisie à la main : la caméra est coupée. Elle repart quand on referme la saisie.
 let manualShown = false;
@@ -273,7 +346,10 @@ $('manualBox').addEventListener('toggle', () => {
   const open = $('manualBox').open;
   if (open === manualShown) return;
   manualShown = open;
-  if (open) reader.clear();
+  if (open) {
+    reader.clear();
+    pauseDetection(false);
+  }
   if (views.current() !== 'scan') return;
   if (open) {
     stopCamera();
@@ -288,7 +364,12 @@ $('editor').addEventListener('close', () => {
   if (views.current() === 'scan' && !$('manualBox').open) startCamera();
 });
 $('btnStop').onclick = () => { stopScan(); status('Scan terminé'); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && !takingPhoto) stopScan(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); });
+
+$('btnResumeScan').onclick = () => {
+  $('manualIsbn').blur(); // referme le clavier
+  $('manualBox').open = false; // la caméra repart
+};
 
 $('btnIsbnX').onclick = () => {
   const input = $('manualIsbn');

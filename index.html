@@ -65,6 +65,7 @@
     <p id="seriesSummary"></p>
     <div id="seriesTiles"></div>
     <p class="legend">Plein : à part · Clair : dans une intégrale · Pointillés : manquant</p>
+    <button type="button" id="btnSeriesScan" class="primary"></button>
     <button type="button" id="btnMissing" hidden></button>
   </section>
   <p id="seriesStatus" role="status"></p>
@@ -127,19 +128,20 @@
     <p id="torchNote"></p>
     <h2 id="sessionCount"></h2>
     <ul id="session"></ul>
+    <button type="button" id="btnJoin" class="primary" hidden></button>
     <button type="button" id="btnCopy" hidden>Ajouter un 2e exemplaire</button>
     <button type="button" id="btnRead">Lire un ISBN imprimé (sans code-barres)</button>
-    <input type="file" id="readInput" accept="image/*" capture="environment" hidden>
     <div id="readPanel" role="status" hidden></div>
     <details id="manualBox">
       <summary>Saisir un ISBN à la main</summary>
-      <p class="hint">Caméra en pause. Referme ce volet pour reprendre le scan.</p>
+      <p class="hint">Caméra en pause pendant la saisie.</p>
       <form id="manualForm">
         <input id="manualIsbn" autocomplete="off" inputmode="numeric" aria-label="ISBN à la main" placeholder="ISBN à la main">
         <button type="button" id="btnIsbnX">Ajouter un X à la fin (vieux ISBN)</button>
         <button class="primary">Ajouter cet ISBN</button>
       </form>
       <button type="button" id="btnNoIsbn">Ajouter un livre sans ISBN</button>
+      <button type="button" id="btnResumeScan">Reprendre le scan automatique</button>
     </details>
   </section>
 </div>

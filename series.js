@@ -3,6 +3,7 @@
 import { searchBnf, parseXml } from './lookup.js';
 import { getLookup, saveLookup } from './db.js';
 import { norm } from './list.js';
+import { canon } from './merge.js';
 
 const PAGE = 200;
 const MAX_PAGES = 3;
@@ -55,12 +56,14 @@ const count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
 // et chaque titre est rattaché au numéro qu'il porte le plus souvent.
 function buildVolumes(records, name) {
   const key = norm(name);
+  // « Dune » et « Le cycle de Dune » désignent la même série.
+  const same = (set) => canon(set.name) === canon(name) && /^\[?\d+\]?$/.test(set.volume);
   const titles = new Map(); // titre normalisé -> { numbers, spellings }
   for (const record of records) {
-    const set = record.sets.find((s) => norm(s.name) === key && /^\d+$/.test(s.volume));
+    const set = record.sets.find(same);
     const id = norm(record.title);
     if (!set || !id || id === key) continue;
-    const number = Number(set.volume);
+    const number = Number(set.volume.match(/\d+/)[0]);
     if (number < 1 || number > 300) continue;
     if (!titles.has(id)) titles.set(id, { numbers: new Map(), spellings: new Map() });
     count(titles.get(id).numbers, number);
@@ -81,8 +84,7 @@ function buildVolumes(records, name) {
   // Série aux tomes sans titre propre (« Last man » 1, 2, 3...) : seuls les numéros comptent.
   if (!Object.keys(volumes).length) {
     for (const record of records) {
-      const set = record.sets.find((s) => norm(s.name) === key && /^\d+$/.test(s.volume));
-      const number = Number(set?.volume);
+      const number = Number(record.sets.find(same)?.volume.match(/\d+/)[0]);
       if (norm(record.title) === key && number >= 1 && number <= 300) volumes[number] = { title: '', titles: [] };
     }
   }
@@ -93,7 +95,7 @@ const pending = new Map();
 
 // Tomes connus d'une série : { numéro: { title, titles } }.
 export function getCatalogue(name, author = '') {
-  const key = 'serie:' + norm(name) + '|' + authorKey(author);
+  const key = 'serie2:' + norm(name) + '|' + authorKey(author);
   if (!pending.has(key)) {
     pending.set(key, (async () => {
       const saved = await getLookup(key);

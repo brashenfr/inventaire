@@ -3,6 +3,7 @@ import { volumeStates, groupLibrary } from './collections.js';
 import { getCatalogue, authorKey } from './series.js';
 import { showCover, releaseCover } from './cover.js';
 import { coverColor, titleOf } from './design.js';
+import { placeOf } from './join.js';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -13,13 +14,13 @@ function element(tag, className, text) {
 
 const LABELS = { single: 'Possédé', inside: 'Dans une intégrale', missing: 'Manquant' };
 
-function row(label, title, detail, book, onOpen) {
+function row(label, title, detail, book, onOpen, onScan) {
   const li = element('li');
-  const box = element(book ? 'button' : 'div', 'volume' + (book ? '' : ' absent'));
+  const box = element('button', 'volume' + (book ? '' : ' absent'));
+  box.type = 'button';
+  box.onclick = book ? () => onOpen(book) : onScan;
   const art = element('span', 'thumb', String(label));
   if (book) {
-    box.type = 'button';
-    box.onclick = () => onOpen(book);
     art.style.background = coverColor(book);
     const img = element('img');
     img.alt = '';
@@ -33,7 +34,7 @@ function row(label, title, detail, book, onOpen) {
   return li;
 }
 
-export function createSeriesPage({ title, summary, tiles, missingButton, status, list, openBook }) {
+export function createSeriesPage({ title, summary, tiles, missingButton, scanButton, status, list, openBook, scan, join }) {
   let key = '';
   let onlyMissing = false;
   let catalogue = {};
@@ -54,22 +55,40 @@ export function createSeriesPage({ title, summary, tiles, missingButton, status,
         : collection.books.length + ' livre(s)'].filter(Boolean).join(' · ');
     tiles.replaceChildren(...volumes.map((v) => {
       const book = v.singles[0] ?? v.wholes[0];
-      const tile = element(book ? 'button' : 'span', 'tile ' + v.state, String(v.n));
-      tile.setAttribute('aria-label', 'Tome ' + v.n + ' : ' + LABELS[v.state]);
-      if (book) { tile.type = 'button'; tile.onclick = () => openBook(book); }
+      const tile = element('button', 'tile ' + v.state, String(v.n));
+      tile.type = 'button';
+      tile.setAttribute('aria-label', 'Tome ' + v.n + ' : ' + LABELS[v.state] + (book ? '' : ', scanner'));
+      // Un tome manquant ouvre directement le scan : tu l'as peut-être oublié.
+      tile.onclick = () => (book ? openBook(book) : scan({ key, name: collection.name, number: v.n }));
       return tile;
     }));
     if (!missing) onlyMissing = false;
+    scanButton.textContent = missing ? 'Scanner un tome manquant' : 'Scanner un livre';
+    scanButton.onclick = () => scan({ key, name: collection.name, number: 0 });
     missingButton.hidden = !missing;
-    missingButton.textContent = onlyMissing ? 'Voir tous les tomes' : 'Voir les ' + missing + ' tome(s) manquant(s)';
+    missingButton.textContent = onlyMissing ? 'Voir tous les tomes' : (missing > 1 ? 'Voir les ' + missing + ' tomes manquants' : 'Voir le tome manquant');
     const rows = volumes.filter((v) => !onlyMissing || v.state === 'missing').map((v) => {
       const book = v.singles[0] ?? v.wholes[0];
       const detail = v.state === 'single'
         ? 'Possédé' + (v.singles.length > 1 ? ' en ' + v.singles.length + ' exemplaires ou éditions' : '') +
           (v.wholes.length ? ', aussi dans une intégrale' : '') + (v.singles.some((b) => b.signed) ? ', dédicacé' : '')
-        : v.state === 'inside' ? 'Dans ' + titleOf(v.wholes[0]) : 'Manquant';
-      return row(v.n, v.title || 'Tome ' + v.n, detail, book, openBook);
+        : v.state === 'inside' ? 'Dans ' + titleOf(v.wholes[0]) : 'Manquant · touche pour scanner';
+      return row(v.n, v.title || 'Tome ' + v.n, detail, book, openBook,
+        () => scan({ key, name: collection.name, number: v.n }));
     });
+    // Des livres sans série semblent appartenir à la collection : un appui les range.
+    const strays = books.map((b) => ({ book: b, n: placeOf(b, collection, catalogue) }))
+      .filter((s) => s.n);
+    if (strays.length) rows.unshift(element('li', 'volume-heading', 'Peut-être déjà chez toi'),
+      ...strays.map(({ book, n }) => {
+        const li = row(n, titleOf(book), 'Sans série dans sa fiche', book, openBook);
+        const button = element('button', 'primary', 'Ranger au tome ' + n);
+        button.type = 'button';
+        button.onclick = () => join(book.id,
+          { series: collection.name, volume: book.volume || String(n), seriesJoined: true });
+        li.append(button);
+        return li;
+      }), element('li', 'volume-heading', 'Les tomes'));
     // Les livres sans numéro et les intégrales gardent leur propre ligne.
     const listed = new Set(volumes.flatMap((v) => v.singles.map((b) => b.id)));
     const others = onlyMissing ? [] : collection.books.filter((b) => !listed.has(b.id));
@@ -102,10 +121,10 @@ export function createSeriesPage({ title, summary, tiles, missingButton, status,
 
   return {
     open(wanted, all) {
+      if (wanted !== key) onlyMissing = false; // au retour du scan, le filtre reste
       key = wanted;
       books = all;
       catalogue = {};
-      onlyMissing = false;
       if (draw()) loadCatalogue(++turn);
     },
     // Après une modification. Renvoie false si la collection n'existe plus.

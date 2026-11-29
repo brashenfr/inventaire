@@ -2,6 +2,21 @@
 const REARM_MS = 2000; // un code doit disparaître 2 s avant d'être relu
 let session = null;
 
+// Pendant la lecture d'un ISBN imprimé, les codes-barres sont ignorés.
+let paused = false;
+export const pauseDetection = (value) => { paused = value; };
+
+// L'image que voit la caméra à cet instant, ou null si elle n'est pas prête.
+export function grabFrame() {
+  const video = session?.video;
+  if (!video?.videoWidth) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  return canvas;
+}
+
 export function stopScanner() {
   if (!session) return;
   clearTimeout(session.timer);
@@ -19,7 +34,7 @@ export async function startScanner(video, onCode, onError) {
   try {
     detector = new BarcodeDetector({ formats: ['ean_13'] });
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }
     });
     if (session !== current) { stream.getTracks().forEach((t) => t.stop()); return; }
     current.stream = stream;
@@ -33,7 +48,7 @@ export async function startScanner(video, onCode, onError) {
   const loop = async () => {
     if (session !== current) return;
     try {
-      const codes = await detector.detect(video);
+      const codes = paused ? [] : await detector.detect(video);
       for (const { rawValue } of codes) {
         if (session !== current) return;
         const isNew = Date.now() - (seen.get(rawValue) ?? 0) > REARM_MS;
