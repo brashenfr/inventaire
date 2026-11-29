@@ -1,6 +1,7 @@
 // Propose des couvertures : BnF et Open Library. Rien n'est choisi automatiquement.
 import { getLookup } from './db.js';
 import { get } from './lookup.js';
+import { samePublisher } from './collections.js';
 
 const BNF = 'https://openapi.bnf.fr/couverture/image/image/recupererImage?couverture=1' +
   '&taille=originale&largeur=800&hauteur=1200&';
@@ -11,7 +12,7 @@ const norm = (s = '') => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Couvertures liées à l'ISBN ou à la notice : affichables sans autre recherche.
-async function direct(book) {
+export async function directCovers(book) {
   const found = [];
   if (!book.isbn) return found;
   found.push({ url: BNF + 'ISBN=' + book.isbn, source: 'BnF', detail: 'par ISBN' });
@@ -21,7 +22,10 @@ async function direct(book) {
     found.push({ url: BNF + 'idArk=' + ark, source: 'BnF', detail: 'par notice' });
   }
   if (book.coverUrl) {
-    found.push({ url: book.coverUrl, source: 'Open Library', detail: 'image proposée au départ' });
+    found.push({
+      url: book.coverUrl, source: book.coverUrl.startsWith(BNF) ? 'BnF' : 'Open Library',
+      detail: 'image proposée au départ'
+    });
   }
   found.push({
     url: OL_IMG + 'isbn/' + book.isbn + '-M.jpg?default=false',
@@ -51,8 +55,10 @@ async function otherEditions(book) {
       }
     }
   }
-  const mine = norm(book.publisher);
-  const same = (e) => Number(Boolean(mine) && norm(e.publisher) === mine);
+  // L'éditeur de ton livre ; s'il est inconnu, le principal éditeur de ta série.
+  const mine = book.publisher || book.seriesPublisher;
+  const same = (e) => Number(samePublisher(mine, e.publisher));
+  const label = book.publisher ? 'même éditeur que ton livre' : 'même éditeur que ta série';
   const seen = new Set();
   return editions
     .filter((e) => e.id > 0 && !seen.has(e.id) && seen.add(e.id))
@@ -60,13 +66,13 @@ async function otherEditions(book) {
     .slice(0, MAX_OTHERS)
     .map((e) => ({
       url: OL_IMG + 'id/' + e.id + '-M.jpg', source: 'Open Library',
-      detail: ['titre/auteur', e.title, e.publisher, e.date].filter(Boolean).join(' · ')
+      detail: [same(e) ? label : 'titre/auteur', e.title, e.publisher, e.date].filter(Boolean).join(' · ')
     }));
 }
 
 export async function searchCovers(book, onResults) {
   const urls = new Set();
   const send = (list) => onResults(list.filter((c) => !urls.has(c.url) && urls.add(c.url)));
-  send(await direct(book));
+  send(await directCovers(book));
   send(await otherEditions(book));
 }

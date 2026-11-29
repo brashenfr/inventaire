@@ -16,6 +16,19 @@ export function collectionOf(book) {
   return book.series ? { key: norm(book.series), name: book.series } : null;
 }
 
+// « Kana » et « Dargaud Bénélux-Kana » désignent le même éditeur.
+export function samePublisher(a, b) {
+  const [short, long] = [norm(a ?? ''), norm(b ?? '')].sort((x, y) => x.length - y.length);
+  return Boolean(short) && (' ' + long + ' ').includes(' ' + short + ' ');
+}
+
+// L'éditeur le plus présent dans une série (chaîne vide si aucun n'est connu).
+export function mainPublisher(books) {
+  const names = books.map((b) => b.publisher).filter(Boolean);
+  const count = (name) => names.filter((other) => samePublisher(name, other)).length;
+  return names.reduce((best, name) => (count(name) > count(best) ? name : best), names[0] ?? '');
+}
+
 // Garde l'ordre de la liste : une collection prend la place de son premier livre.
 export function groupLibrary(books) {
   const entries = [];

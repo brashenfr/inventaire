@@ -1,6 +1,6 @@
 // Éléments visuels : couvertures de la bibliothèque, fiche, filtres rapides et scan.
 import { showCover, releaseCover } from './cover.js';
-import { ownedVolumes } from './collections.js';
+import { ownedVolumes, mainPublisher, samePublisher } from './collections.js';
 
 // Couleurs foncées : le texte blanc reste lisible dessus.
 const COLORS = ['#4C3A8C', '#9A3412', '#1E3A8A', '#14532D', '#7F1D1D',
@@ -70,7 +70,8 @@ export function bookCard(book, classing, notes, onOpen) {
   return li;
 }
 
-// Une collection : la couverture de son premier tome, posée sur une pile.
+// Une collection : la couverture du premier tome de son édition principale
+// (l'éditeur le plus présent chez toi), posée sur une pile.
 export function collectionCard(collection, allBooks, onOpen) {
   const li = element('li');
   const button = element('button', 'card collection');
@@ -80,8 +81,9 @@ export function collectionCard(collection, allBooks, onOpen) {
   const total = tomes ? plural(tomes, 'tome') : plural(collection.books.length, 'livre');
   const text = element('span', 'sr', collection.name);
   text.append(element('small', '', 'Collection, ' + total));
-  const rank = (b) => (b.photo || b.coverChoice || (b.coverUrl && !b.coverHidden) ? 0 : 1000) +
-    (Number(b.volume) || 999);
+  const main = mainPublisher(collection.books);
+  const rank = (b) => (b.photo || b.coverChoice || (b.coverUrl && !b.coverHidden) ? 0 : 10000) +
+    (samePublisher(main, b.publisher) ? 0 : 1000) + (Number(b.volume) || 999);
   const first = [...collection.books].sort((a, b) => rank(a) - rank(b))[0];
   const art = artwork({ ...first, title: collection.name, volume: '' }, coverColor({ title: collection.name }));
   art.append(element('span', 'badge', total));

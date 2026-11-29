@@ -10,12 +10,13 @@ import { setupInstall } from './install.js';
 import { createClassBox } from './classbox.js';
 import { ensureSuggestions, classifyAll } from './classify.js';
 import { searchCovers } from './coversearch.js';
+import { createAutoCover } from './autocover.js';
 import { startScanner, stopScanner, pauseDetection, grabFrame } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
 import { createViews } from './views.js';
 import { createAuthorPage } from './authorpage.js';
 import { identify, fullName } from './author.js';
-import { groupLibrary, collectionOf, ownedVolumes } from './collections.js';
+import { groupLibrary, collectionOf, ownedVolumes, mainPublisher } from './collections.js';
 import { showCompletion } from './completion.js';
 import { findJoins, readHints, joinPlan } from './join.js';
 import { createReader } from './reader.js';
@@ -154,6 +155,23 @@ async function refresh() {
       : collectionItem(collection, all)))));
   if (!seriesPage.update(all) && views.current() === 'series') views.show('home');
   if (!authorPage.update(all) && views.current() === 'author') views.show('home');
+  autoCover.run();
+}
+
+const autoCover = createAutoCover({
+  getBooks,
+  // L'écran est redessiné de temps en temps, pas à chaque image.
+  onFound: async (book, count) => {
+    updateOpenCover(book);
+    if (count % 6 === 1) await refresh();
+  },
+  onEnd: () => refresh()
+});
+
+function updateOpenCover(book) {
+  if (!$('editor').open || editing?.id !== book.id) return;
+  editing = { ...editing, coverUrl: book.coverUrl, coverDate: book.coverDate, coverHidden: book.coverHidden };
+  renderCover();
 }
 
 function collectionItem(collection, all) {
@@ -436,7 +454,10 @@ function renderCover() {
       ', récupérée le ' + new Date(choice.date).toLocaleDateString('fr-FR')
     : !editing.coverUrl ? 'Pas d\'image proposée'
     : editing.coverHidden ? 'Image proposée masquée'
-    : 'Image proposée par Open Library : elle peut venir d\'une autre édition';
+    : editing.coverUrl.startsWith('https://openapi.bnf.fr/')
+      ? 'Image proposée. Source : Bibliothèque nationale de France' + (editing.coverDate
+        ? ', récupérée le ' + new Date(editing.coverDate).toLocaleDateString('fr-FR') : '')
+      : 'Image proposée par Open Library : elle peut venir d\'une autre édition';
   $('btnDropChoice').hidden = Boolean(editing.photo) || !choice;
   $('btnPhoto').textContent = editing.photo ? 'Reprendre la photo' : 'Photographier ma couverture';
   $('btnRemovePhoto').hidden = !editing.photo;
@@ -506,6 +527,11 @@ $('btnSearchCovers').onclick = async () => {
   for (const name of ['title', 'author', 'publisher']) book[name] = form.elements[name].value.trim();
   book.isbn = toIsbn13(form.elements.isbn.value) ?? '';
   if (!book.isbn && !book.title) { $('editError').textContent = 'Saisis un titre ou un ISBN'; return; }
+  const collection = collectionOf(book);
+  if (collection) {
+    const mates = (await getBooks()).filter((b) => b.id !== book.id && collectionOf(b)?.key === collection.key);
+    book.seriesPublisher = mainPublisher(mates);
+  }
   $('candidates').replaceChildren();
   $('chooserStatus').textContent = 'Recherche en cours...';
   $('chooser').showModal();
@@ -692,6 +718,8 @@ $('btnSave').onclick = async () => {
   // Après une reconnaissance validée, tes cases ne sont plus recochées d'office.
   if (picker.wasFilledAuto()) changes.tomesChecked = true;
   if (isbnChanged || isDraft) Object.assign(changes, { isbn: fields.isbn, lookup: '', auto: null });
+  // L'image proposée allait avec l'ancien ISBN.
+  if (isbnChanged && !isDraft) Object.assign(changes, { coverUrl: '', coverDate: '' });
   const classing = classBox.result();
   Object.assign(changes, classing.changes);
   try {
