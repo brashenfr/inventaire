@@ -6,6 +6,7 @@ import { norm } from './list.js';
 
 const PAGE = 200;
 const MAX_PAGES = 3;
+const MAX_AGE = 30 * 24 * 3600 * 1000; // passé un mois, on guette les nouveaux tomes
 const NOTE = /^\s*(r[ée]unit|contient|comprend)\b\s*:?/i;
 
 const clean = (s = '') => s.replace(/[\u0088\u0089\u0098\u009c]/g, '').trim().replace(/\s*\.$/, '');
@@ -77,6 +78,14 @@ function buildVolumes(records, name) {
       volumes[number].title = title;
     }
   }
+  // Série aux tomes sans titre propre (« Last man » 1, 2, 3...) : seuls les numéros comptent.
+  if (!Object.keys(volumes).length) {
+    for (const record of records) {
+      const set = record.sets.find((s) => norm(s.name) === key && /^\d+$/.test(s.volume));
+      const number = Number(set?.volume);
+      if (norm(record.title) === key && number >= 1 && number <= 300) volumes[number] = { title: '', titles: [] };
+    }
+  }
   return volumes;
 }
 
@@ -88,11 +97,22 @@ export function getCatalogue(name, author = '') {
   if (!pending.has(key)) {
     pending.set(key, (async () => {
       const saved = await getLookup(key);
-      if (saved) return saved.volumes;
-      const volumes = buildVolumes(await search(name, author, MAX_PAGES), name);
+      if (saved && Date.now() - Date.parse(saved.date) < MAX_AGE) return saved.volumes;
+      let volumes;
+      try {
+        volumes = buildVolumes(await search(name, author, MAX_PAGES), name);
+        // La mention d'auteur d'une fiche (« scénario, ... ») peut ne rien trouver.
+        if (!Object.keys(volumes).length && authorKey(author)) {
+          volumes = buildVolumes(await search(name, '', MAX_PAGES), name);
+        }
+      } catch (e) {
+        // Hors connexion : l'ancienne liste vaut mieux que rien.
+        if (saved) return saved.volumes;
+        throw e;
+      }
       if (Object.keys(volumes).length) {
         await saveLookup({ isbn: key, name, volumes, source: 'BnF', date: new Date().toISOString() });
-      }
+      } else if (saved) return saved.volumes;
       return volumes;
     })().finally(() => pending.delete(key)));
   }

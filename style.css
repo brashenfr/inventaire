@@ -194,3 +194,13 @@ dialog { width: min(92vw, 560px); box-sizing: border-box; border: 0; border-radi
 .summary button { width: auto; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font-size: 14px; }
 .summary a { display: block; font-size: 12px; color: var(--soft); padding: 4px 0; }
 .summary > small { margin-top: 6px; font-size: 12px; }
+/* Collection dont tous les tomes connus sont là */
+.badge.complete { background: #14633a; color: #fff; }
+/* Scan : le livre déjà présent est montré avec sa couverture */
+#session li > .art.session-cover { flex: none; position: relative; width: 56px; height: 84px; border-radius: 6px; overflow: hidden; }
+.session-cover .art-title, .session-cover .art-volume { display: none; }
+#session small { display: block; font-size: 12px; opacity: .85; }
+#session li > div { flex: 1; min-width: 0; }
+#session .session-open { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0 8px; border: 0; background: none; color: var(--accent); font-size: 14px; }
+#manualBox .hint { margin: 0 0 8px; font-size: 13px; color: var(--soft); }
+#btnIsbnX { font-size: 13px; }

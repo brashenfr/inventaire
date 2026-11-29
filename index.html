@@ -130,8 +130,10 @@
     <button type="button" id="btnCopy" hidden>Ajouter un 2e exemplaire</button>
     <details id="manualBox">
       <summary>Saisir un ISBN à la main</summary>
+      <p class="hint">Caméra en pause. Referme ce volet pour reprendre le scan.</p>
       <form id="manualForm">
         <input id="manualIsbn" autocomplete="off" inputmode="numeric" aria-label="ISBN à la main" placeholder="ISBN à la main">
+        <button type="button" id="btnIsbnX">Ajouter un X à la fin (vieux ISBN)</button>
         <button class="primary">Ajouter cet ISBN</button>
       </form>
       <button type="button" id="btnNoIsbn">Ajouter un livre sans ISBN</button>

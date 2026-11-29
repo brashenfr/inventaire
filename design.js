@@ -1,5 +1,5 @@
 // Éléments visuels : couvertures de la bibliothèque, fiche, filtres rapides et scan.
-import { showCover } from './cover.js';
+import { showCover, releaseCover } from './cover.js';
 import { ownedVolumes } from './collections.js';
 
 // Couleurs foncées : le texte blanc reste lisible dessus.
@@ -76,7 +76,8 @@ export function collectionCard(collection, allBooks, onOpen) {
   const button = element('button', 'card collection');
   button.type = 'button';
   const tomes = ownedVolumes(collection.key, allBooks).size;
-  const total = tomes ? tomes + ' tome(s)' : collection.books.length + ' livre(s)';
+  const plural = (n, word) => n + ' ' + word + (n > 1 ? 's' : '');
+  const total = tomes ? plural(tomes, 'tome') : plural(collection.books.length, 'livre');
   const text = element('span', 'sr', collection.name);
   text.append(element('small', '', 'Collection, ' + total));
   const rank = (b) => (b.photo || b.coverChoice || (b.coverUrl && !b.coverHidden) ? 0 : 1000) +
@@ -136,18 +137,33 @@ export function renderSheet({ title, sub, chips, info }, book, classing) {
 }
 
 // Écran de scan : total de la séance et les deux dernières lectures.
-export function renderSession(heading, list, session, books) {
+export function renderSession(heading, list, session, books, onOpen) {
   const added = session.filter((item) => item.kind === 'added').length;
   heading.textContent = 'Cette session : ' + added + ' ajouté(s)';
+  list.querySelectorAll('img').forEach(releaseCover);
   list.replaceChildren(...session.slice(0, 2).map((item) => {
     const book = books.find((b) => b.id === item.id) ?? { isbn: item.isbn };
     const li = element('li', item.kind);
-    const color = element('span', 'spine');
-    color.style.background = coverColor(book);
+    const duplicate = item.kind === 'duplicate';
+    const color = duplicate ? artwork(book) : element('span', 'spine');
+    if (duplicate) color.classList.add('session-cover');
+    else color.style.background = coverColor(book);
     const text = element('div');
     text.append(element('strong', '', item.kind === 'added' ? 'Ajouté' : 'Déjà dans ta liste'),
       element('span', '', book.title ? book.title + (book.volume ? ', tome ' + book.volume : '') : item.isbn));
+    if (duplicate) {
+      const details = [book.series !== book.title && book.series, book.author, book.publisher, book.year]
+        .filter(Boolean).join(' · ');
+      text.append(element('small', '', details ||
+        (book.title ? '' : 'Titre pas encore trouvé pour ce livre.')));
+    }
     li.append(color, text);
+    if (book.id !== undefined) {
+      const open = element('button', 'session-open', 'Fiche ›');
+      open.type = 'button';
+      open.onclick = () => onOpen(book);
+      li.append(open);
+    }
     return li;
   }));
 }

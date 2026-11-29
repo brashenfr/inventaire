@@ -25,8 +25,11 @@ export function parseContains(text = '') {
   return { parts, unread };
 }
 
-const describe = (b) => [b.title || b.isbn || 'livre sans titre', b.publisher, b.year]
-  .filter(Boolean).join(', ');
+export const describe = (b) => [
+  b.title || b.isbn || 'livre sans titre',
+  [b.series && norm(b.series) !== norm(b.title) ? b.series : '', b.volume && 'tome ' + b.volume].filter(Boolean).join(' '),
+  b.publisher, b.year
+].filter(Boolean).join(', ');
 
 function group(books, keyOf) {
   const groups = new Map();
@@ -49,7 +52,9 @@ export function findRelations(books) {
   const sameIsbn = (a, b) => Boolean(a.isbn) && a.isbn === b.isbn;
 
   for (const copies of group(books, (b) => b.isbn).values()) {
-    if (copies.length > 1) copies.forEach((b) => add(b, copies.length + ' fiches avec le même ISBN'));
+    for (const a of copies) {
+      for (const b of copies) if (a !== b) add(a, 'Doublon, même ISBN que : ' + describe(b));
+    }
   }
 
   const volumes = group(books, (b) =>

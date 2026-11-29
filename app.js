@@ -4,7 +4,7 @@ import { toIsbn13 } from './isbn.js';
 import { makeBackup, readBackup, applyBackup, makeCsv, download } from './backup.js';
 import { shrinkPhoto, showCover, releaseCover } from './cover.js';
 import { selectBooks, choices, norm } from './list.js';
-import { findRelations, parseContains } from './duplicates.js';
+import { findRelations, parseContains, describe } from './duplicates.js';
 import { createTomePicker } from './tomepicker.js';
 import { setupInstall } from './install.js';
 import { createClassBox } from './classbox.js';
@@ -16,6 +16,7 @@ import { createViews } from './views.js';
 import { createAuthorPage } from './authorpage.js';
 import { identify, fullName } from './author.js';
 import { groupLibrary, collectionOf } from './collections.js';
+import { showCompletion } from './completion.js';
 import { authorKey } from './series.js';
 import { createSeriesPage } from './seriespage.js';
 import { createTorch } from './torch.js';
@@ -38,7 +39,7 @@ function status(msg) {
 let session = []; // ce qui a été lu depuis l'ouverture du scan
 
 async function showSession() {
-  renderSession($('sessionCount'), $('session'), session, await getBooks());
+  renderSession($('sessionCount'), $('session'), session, await getBooks(), openEditor);
 }
 
 function offerCopy(isbn) {
@@ -61,6 +62,7 @@ async function refresh() {
   const all = await ensureSuggestions(await getBooks());
   if (turn !== rendering) return; // un affichage plus récent est en route
   $('count').textContent = all.length;
+  if (views.current() === 'scan') showSession().catch(showError);
   fillFilter($('filterSeries'), all, 'series', 'Toutes les séries');
   fillFilter($('filterPublisher'), all, 'publisher', 'Tous les éditeurs');
   const classes = classifyAll(all);
@@ -92,9 +94,15 @@ async function refresh() {
   $('modeBooks').setAttribute('aria-pressed', String(mode === 'books'));
   $('list').replaceChildren(...(mode === 'books' ? books.map(card)
     : groupLibrary(books).map(({ book, collection }) => (book ? card(book)
-      : collectionCard(collection, all, () => openSeries(collection.key))))));
+      : collectionItem(collection, all)))));
   if (!seriesPage.update(all) && views.current() === 'series') views.show('home');
   if (!authorPage.update(all) && views.current() === 'author') views.show('home');
+}
+
+function collectionItem(collection, all) {
+  const item = collectionCard(collection, all, () => openSeries(collection.key));
+  showCompletion(item, collection, all);
+  return item;
 }
 
 let mode = 'collections';
@@ -159,7 +167,7 @@ async function addIsbn(isbn) {
     signal('duplicate');
     session.unshift({ kind: 'duplicate', isbn, id: existing[0].id });
     showSession().catch(showError);
-    status('Déjà dans la liste : ' + (existing[0].title || isbn));
+    status('Déjà dans la liste : ' + describe(existing[0]));
     offerCopy(isbn);
     return null;
   }
@@ -201,13 +209,8 @@ const views = createViews({
   onEnter: (name, arg) => { enterScreen(name, arg).catch(showError); }
 });
 
-$('btnStart').onclick = async () => {
-  unlockAudio();
-  session = [];
-  offerCopy(null);
-  $('manualBox').open = false;
-  views.show('scan');
-  showSession().catch(showError);
+async function startCamera() {
+  $('camera').hidden = false;
   $('video').hidden = false;
   status('Place le code-barres dans le cadre');
   try {
@@ -217,15 +220,53 @@ $('btnStart').onclick = async () => {
       try { await addIsbn(isbn); } catch (e) { showError(e); }
     }, (e) => { stopCamera(); showError(e); });
     if (!$('video').hidden && views.current() === 'scan') torch.attach();
+    else stopCamera(); // la saisie a été ouverte pendant le démarrage
   } catch (e) {
     // L'écran reste ouvert pour permettre la saisie à la main.
     stopCamera();
     $('manualBox').open = true;
     showError(e);
   }
+}
+
+$('btnStart').onclick = () => {
+  unlockAudio();
+  session = [];
+  offerCopy(null);
+  $('manualBox').open = false;
+  $('manualIsbn').value = '';
+  views.show('scan');
+  showSession().catch(showError);
+  startCamera();
 };
+
+// Saisie à la main : la caméra est coupée. Elle repart quand on referme la saisie.
+let manualShown = false;
+$('manualBox').addEventListener('toggle', () => {
+  const open = $('manualBox').open;
+  if (open === manualShown) return;
+  manualShown = open;
+  if (views.current() !== 'scan') return;
+  if (open) {
+    stopCamera();
+    $('camera').hidden = true;
+    $('manualIsbn').focus();
+  } else {
+    startCamera();
+  }
+});
+// Au retour d'une fiche, la caméra repart si l'on était en train de scanner.
+$('editor').addEventListener('close', () => {
+  if (views.current() === 'scan' && !$('manualBox').open) startCamera();
+});
 $('btnStop').onclick = () => { stopScan(); status('Scan terminé'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); });
+
+$('btnIsbnX').onclick = () => {
+  const input = $('manualIsbn');
+  input.value = input.value.replace(/[xX\s-]+$/, '') + 'X';
+  input.focus();
+};
 
 $('manualForm').onsubmit = async (event) => {
   event.preventDefault();
@@ -233,9 +274,10 @@ $('manualForm').onsubmit = async (event) => {
   const isbn = toIsbn13($('manualIsbn').value);
   if (!isbn) { signal('error'); status('ISBN invalide : vérifie la saisie'); return; }
   try {
-    const book = await addIsbn(isbn);
+    // On reste sur la saisie pour enchaîner avec le livre suivant.
+    await addIsbn(isbn);
     $('manualIsbn').value = '';
-    if (book) openEditor(book);
+    $('manualIsbn').focus();
   } catch (e) { showError(e); }
 };
 
@@ -449,7 +491,7 @@ async function loadPicker(book) {
 }
 
 function openEditor(book) {
-  stopScan();
+  stopCamera(); // l'écran de scan reste en place derrière la fiche
   editing = book;
   for (const input of inputs()) {
     write(input, book[input.name]);
@@ -544,8 +586,11 @@ $('btnSave').onclick = async () => {
   const classing = classBox.result();
   Object.assign(changes, classing.changes);
   try {
-    if (fields.isbn && isbnChanged && (await findByIsbn(fields.isbn)).length) {
-      if (!confirm('Cet ISBN est déjà dans la liste. Enregistrer quand même ?')) return;
+    const twins = fields.isbn && isbnChanged
+      ? (await findByIsbn(fields.isbn)).filter((b) => b.id !== book.id) : [];
+    if (twins.length) {
+      if (!confirm('Cet ISBN est déjà dans la liste :\n' + twins.map(describe).join('\n') +
+        '\n\nEnregistrer quand même ?')) return;
     }
     if (isDraft) await saveBook({ ...book, ...changes });
     else await updateBook(book.id, (current) => ({ ...current, ...changes }));
