@@ -17,6 +17,7 @@ import { createAuthorPage } from './authorpage.js';
 import { identify, fullName } from './author.js';
 import { groupLibrary, collectionOf } from './collections.js';
 import { showCompletion } from './completion.js';
+import { createReader } from './reader.js';
 import { authorKey } from './series.js';
 import { createSeriesPage } from './seriespage.js';
 import { createTorch } from './torch.js';
@@ -191,10 +192,27 @@ function showError(e) {
 const torch = createTorch({ button: $('btnTorch'), note: $('torchNote'), video: $('video') });
 
 function stopCamera() {
+  cameraTurn++;
   torch.reset();
   stopScanner();
   $('video').hidden = true;
 }
+
+// Pendant la photo d'un ISBN imprimé, Android masque l'appli : on reste sur l'écran de scan.
+let takingPhoto = false;
+const resumeCamera = () => {
+  if (views.current() === 'scan' && !$('manualBox').open && !$('editor').open) startCamera();
+};
+const reader = createReader({ button: $('btnRead'), input: $('readInput'), panel: $('readPanel') }, {
+  onStart: () => { takingPhoto = true; stopCamera(); },
+  onShot: () => { takingPhoto = false; },
+  onDone: () => { takingPhoto = false; resumeCamera(); },
+  onChoose: (isbn) => {
+    takingPhoto = false;
+    addIsbn(isbn).catch(showError).finally(resumeCamera);
+  },
+  onError: showError
+});
 
 // Ferme l'écran de scan s'il est ouvert.
 function stopScan() {
@@ -205,11 +223,19 @@ function stopScan() {
 const views = createViews({
   screens: { home: $('viewHome'), series: $('viewSeries'), author: $('viewAuthor'), settings: $('viewSettings'), scan: $('viewScan') },
   nav: $('nav'), buttons: { home: $('navHome'), settings: $('navSettings') },
-  onLeave: (name) => { if (name === 'scan') stopCamera(); },
+  onLeave: (name) => {
+    if (name !== 'scan') return;
+    takingPhoto = false;
+    reader.clear();
+    stopCamera();
+  },
   onEnter: (name, arg) => { enterScreen(name, arg).catch(showError); }
 });
 
+let cameraTurn = 0;
+
 async function startCamera() {
+  const turn = ++cameraTurn;
   $('camera').hidden = false;
   $('video').hidden = false;
   status('Place le code-barres dans le cadre');
@@ -222,6 +248,7 @@ async function startCamera() {
     if (!$('video').hidden && views.current() === 'scan') torch.attach();
     else stopCamera(); // la saisie a été ouverte pendant le démarrage
   } catch (e) {
+    if (turn !== cameraTurn) return;
     // L'écran reste ouvert pour permettre la saisie à la main.
     stopCamera();
     $('manualBox').open = true;
@@ -246,6 +273,7 @@ $('manualBox').addEventListener('toggle', () => {
   const open = $('manualBox').open;
   if (open === manualShown) return;
   manualShown = open;
+  if (open) reader.clear();
   if (views.current() !== 'scan') return;
   if (open) {
     stopCamera();
@@ -260,7 +288,7 @@ $('editor').addEventListener('close', () => {
   if (views.current() === 'scan' && !$('manualBox').open) startCamera();
 });
 $('btnStop').onclick = () => { stopScan(); status('Scan terminé'); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !takingPhoto) stopScan(); });
 
 $('btnIsbnX').onclick = () => {
   const input = $('manualIsbn');

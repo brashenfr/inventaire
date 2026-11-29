@@ -128,6 +128,9 @@
     <h2 id="sessionCount"></h2>
     <ul id="session"></ul>
     <button type="button" id="btnCopy" hidden>Ajouter un 2e exemplaire</button>
+    <button type="button" id="btnRead">Lire un ISBN imprimé (sans code-barres)</button>
+    <input type="file" id="readInput" accept="image/*" capture="environment" hidden>
+    <div id="readPanel" role="status" hidden></div>
     <details id="manualBox">
       <summary>Saisir un ISBN à la main</summary>
       <p class="hint">Caméra en pause. Referme ce volet pour reprendre le scan.</p>

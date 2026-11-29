@@ -204,3 +204,10 @@ dialog { width: min(92vw, 560px); box-sizing: border-box; border: 0; border-radi
 #session .session-open { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0 8px; border: 0; background: none; color: var(--accent); font-size: 14px; }
 #manualBox .hint { margin: 0 0 8px; font-size: 13px; color: var(--soft); }
 #btnIsbnX { font-size: 13px; }
+/* Lecture d'un ISBN imprimé */
+#readPanel { margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: var(--field); font-size: 14px; }
+#readPanel p { margin: 0 0 8px; }
+#readPanel .warning { color: #7A2E00; font-weight: 600; }
+#readPanel button small, #readPanel button span { display: block; }
+#readPanel button span { font-size: 18px; }
+#btnRead { margin-bottom: 8px; }
