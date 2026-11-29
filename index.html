@@ -19,6 +19,10 @@
     <p id="offline" role="status" hidden>Hors connexion : tes livres restent consultables. Les recherches automatiques reprendront avec le réseau.</p>
     <button type="button" id="btnInstall" hidden>Installer l'appli sur l'écran d'accueil</button>
     <input type="search" id="searchText" aria-label="Rechercher" placeholder="Titre, auteur, série, ISBN">
+    <div id="viewMode" role="group" aria-label="Affichage">
+      <button type="button" id="modeCollections">Collections</button>
+      <button type="button" id="modeBooks">Tous les livres</button>
+    </div>
     <div id="chips" role="group" aria-label="Filtrer par genre"></div>
     <details id="filters">
       <summary>Trier et filtrer</summary>
@@ -54,6 +58,40 @@
   </button>
 </div>
 
+<div id="viewSeries" hidden>
+  <button type="button" id="btnSeriesBack">‹ Bibliothèque</button>
+  <section class="panel">
+    <h1 id="seriesTitle"></h1>
+    <p id="seriesSummary"></p>
+    <div id="seriesTiles"></div>
+    <p class="legend">Plein : à part · Clair : dans une intégrale · Pointillés : manquant</p>
+    <button type="button" id="btnMissing" hidden></button>
+  </section>
+  <p id="seriesStatus" role="status"></p>
+  <button type="button" id="btnSeriesAuthor" class="discover" hidden></button>
+  <ul id="seriesList"></ul>
+</div>
+
+<div id="viewAuthor" hidden>
+  <button type="button" id="btnAuthorBack" class="back">‹ Retour</button>
+  <h1 id="authorTitle"></h1>
+  <p id="authorAlias"></p>
+  <h2>Chez toi</h2>
+  <ul id="authorOwned" class="rows"></ul>
+  <section id="wishSection" hidden>
+    <h2>Tes envies</h2>
+    <ul id="authorWishes" class="rows"></ul>
+  </section>
+  <h2>À découvrir</h2>
+  <p id="authorStatus" role="status"></p>
+  <ul id="authorFound" class="rows"></ul>
+  <details id="hiddenBox" hidden>
+    <summary id="hiddenSummary"></summary>
+    <ul id="authorHidden" class="rows"></ul>
+  </details>
+  <button type="button" id="btnAuthorRefresh" hidden>Actualiser depuis la BnF</button>
+</div>
+
 <div id="viewSettings" hidden>
   <h1>Réglages</h1>
   <section class="panel">
@@ -81,10 +119,12 @@
   </div>
   <div id="camera">
     <video id="video" playsinline muted hidden></video>
+    <button type="button" id="btnTorch" hidden></button>
     <svg viewBox="0 0 310 200" preserveAspectRatio="none" aria-hidden="true"><path d="M3 40V15Q3 3 15 3H40M270 3H295Q307 3 307 15V40M307 160V185Q307 197 295 197H270M40 197H15Q3 197 3 185V160"/></svg>
   </div>
   <section id="sheetScan">
     <p id="status" role="status"></p>
+    <p id="torchNote"></p>
     <h2 id="sessionCount"></h2>
     <ul id="session"></ul>
     <button type="button" id="btnCopy" hidden>Ajouter un 2e exemplaire</button>
@@ -123,15 +163,7 @@
       <p id="sheetChips" class="tags"></p>
       <ul id="relations"></ul>
       <dl id="sheetInfo"></dl>
-      <details id="authorBox" class="panel" hidden>
-        <summary>Du même auteur</summary>
-        <h3>Dans ta bibliothèque</h3>
-        <ul id="authorOwned"></ul>
-        <h3>À découvrir</h3>
-        <p id="authorStatus" role="status"></p>
-        <div id="authorResults"></div>
-        <button type="button" id="btnAuthorRefresh" hidden>Actualiser</button>
-      </details>
+      <button type="button" id="btnBookAuthor" class="discover" hidden></button>
     </div>
     <div class="edit-only">
     <button type="button" id="btnPhoto">Photographier ma couverture</button>

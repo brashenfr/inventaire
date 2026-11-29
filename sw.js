@@ -10,7 +10,7 @@ const FILES = [
   './', 'index.html', 'style.css', 'manifest.json',
   'app.js', 'backup.js', 'classbox.js', 'classify.js', 'cover.js', 'coversearch.js', 'db.js',
   'duplicates.js', 'feedback.js', 'install.js', 'isbn.js', 'list.js', 'lookup.js', 'scanner.js', 'series.js',
-  'tomepicker.js', 'views.js', 'design.js', 'author.js', 'authorbox.js',
+  'tomepicker.js', 'views.js', 'design.js', 'author.js', 'authorpage.js', 'wishes.js', 'merge.js', 'summaries.js', 'discovery.js', 'collections.js', 'seriespage.js', 'torch.js',
   'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2',
   'fonts/inter-latin-600-normal.woff2', 'fonts/space-grotesk-latin-700-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'

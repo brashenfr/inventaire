@@ -129,12 +129,68 @@ dialog { width: min(92vw, 560px); box-sizing: border-box; border: 0; border-radi
 #candidates img { display: block; width: 100%; height: 160px; object-fit: contain; }
 #previewImg { display: block; max-width: 100%; max-height: 55vh; margin: 0 auto; }
 
-/* Du même auteur */
-#authorBox h3 { font-size: 16px; margin: 8px 0; }
-#authorBox h4 { margin: 16px 0 4px; font-size: 15px; }
-#authorBox ul { margin: 0; padding: 0 0 4px; list-style: none; font-size: 14px; }
-#authorResults li { padding: 6px 0; border-bottom: 1px solid var(--field); }
-#authorOwned button { text-align: left; font-weight: 500; min-height: 44px; }
-.saga summary { padding: 12px 0; font-size: 14px; overflow-wrap: anywhere; }
-.owned { margin-left: 8px; padding: 2px 8px; border-radius: 8px; background: #DDF5E4; color: #14532D; font-size: 12px; white-space: nowrap; }
-#authorStatus { font-size: 13px; color: var(--soft); }
+/* Collections */
+#viewMode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0 0; padding: 4px; border-radius: 16px; background: var(--field); }
+#viewMode button { margin: 0; min-height: 44px; border: 0; border-radius: 12px; background: transparent; font-size: 14px; }
+#viewMode button[aria-pressed="true"] { background: #fff; color: var(--accent); box-shadow: 0 2px 6px rgba(19, 26, 42, .15); }
+.collection .art { margin: 8px 8px 0 0; overflow: visible; box-shadow: 4px -4px 0 -1px #8B93AD, 8px -8px 0 -2px #C5CBDC; }
+.collection .art img { border-radius: 10px; }
+.caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; text-align: left; font-size: 13px; line-height: 1.3; }
+#viewSeries { padding: 12px 0 96px; }
+#btnSeriesBack { width: auto; margin: 0; padding: 0 4px; border: 0; background: transparent; }
+#seriesTitle { font-size: 22px; margin: 12px 0 0; overflow-wrap: anywhere; }
+#seriesSummary { margin: 4px 0 12px; font-size: 14px; color: var(--soft); }
+#seriesTiles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.tile { display: flex; align-items: center; justify-content: center; min-height: 46px; margin: 0; padding: 0; box-sizing: border-box; border: 2px solid transparent; border-radius: 8px; font-size: 15px; font-weight: 600; }
+.tile.single { background: var(--accent); color: #fff; }
+.tile.inside { background: #DCE5FB; color: var(--text); }
+.tile.missing { border: 2px dashed #8B93AD; color: var(--soft); }
+.legend { font-size: 12px; color: var(--soft); }
+#seriesStatus { font-size: 13px; color: var(--soft); }
+#seriesList { list-style: none; padding: 0; margin: 0; }
+.volume { display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 10px 12px; border: 0; border-radius: 14px; background: #fff; text-align: left; }
+.thumb { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 52px; height: 78px; border-radius: 6px; overflow: hidden; color: #fff; font: 700 20px var(--title); }
+.absent .thumb { box-sizing: border-box; border: 2px dashed #8B93AD; color: var(--soft); }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--field); opacity: 0; }
+.thumb img.loaded { opacity: 1; }
+.volume-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.volume-text strong { font-size: 15px; }
+.volume-text small { font-size: 13px; font-weight: 400; color: var(--soft); }
+.volume-heading { margin: 16px 0 8px; font-weight: 600; }
+
+/* Lampe */
+#btnTorch { position: absolute; z-index: 1; bottom: 10px; left: 50%; transform: translateX(-50%); width: auto; min-height: 48px; margin: 0; padding: 0 20px; white-space: nowrap; border: 0; border-radius: 24px; background: rgba(11, 16, 32, .8); color: #fff; }
+#btnTorch[aria-pressed="true"] { background: #FFF1CC; color: #4A3200; }
+#torchNote { margin: 2px 0; font-size: 13px; color: var(--soft); }
+#torchNote:empty { display: none; }
+
+/* Page d'un auteur */
+.discover { margin: 8px 0 12px; background: #fff; color: var(--accent); overflow-wrap: anywhere; }
+#viewAuthor { padding: 12px 0 96px; }
+.back { width: auto; margin: 0; padding: 0 4px; border: 0; background: transparent; }
+#viewAuthor h1 { margin-top: 12px; font-size: 24px; overflow-wrap: anywhere; }
+#viewAuthor h2 { font-size: 18px; margin: 20px 0 8px; }
+#authorAlias, #authorStatus { margin: 4px 0; font-size: 13px; color: var(--soft); }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { margin-bottom: 10px; }
+.rows .owned-row { margin: 0; text-align: left; }
+.owned-row small, .found small { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; color: var(--soft); }
+.found { padding: 12px 14px; border-radius: 14px; background: #fff; overflow-wrap: anywhere; }
+.found > strong { display: block; font-size: 15px; }
+.found summary { padding: 10px 0 4px; font-size: 14px; }
+.found ul { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.found ul li { padding: 6px 0; border-bottom: 1px solid var(--field); }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.choices button { flex: 1 1 130px; width: auto; margin: 0; min-height: 44px; padding: 8px 10px; font-size: 14px; }
+.choices button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.found-head { display: flex; gap: 12px; align-items: flex-start; }
+.found-head > div { min-width: 0; }
+.found-head strong { display: block; font-size: 15px; }
+.found-cover { position: relative; flex: none; width: 72px; height: 108px; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 4px; box-sizing: border-box; color: #fff; font-size: 11px; line-height: 1.3; text-align: center; }
+.found-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--field); opacity: 0; }
+.found-cover img.loaded { opacity: 1; }
+.summary-text { margin: 10px 0 0; font-size: 14px; line-height: 1.45; }
+.summary-text.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.summary button { width: auto; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font-size: 14px; }
+.summary a { display: block; font-size: 12px; color: var(--soft); padding: 4px 0; }
+.summary > small { margin-top: 6px; font-size: 12px; }

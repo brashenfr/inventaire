@@ -1,42 +1,46 @@
-// Les trois écrans : bibliothèque, réglages et scan.
-// Le bouton Retour d'Android revient à la bibliothèque.
-export function createViews({ screens, nav, buttons, onLeave }) {
-  let current = 'home';
+// Les écrans : bibliothèque, collection, auteur, réglages et scan.
+// Le bouton Retour d'Android revient à l'écran précédent.
+export function createViews({ screens, nav, buttons, onLeave, onEnter }) {
+  let current = { view: 'home', arg: '', depth: 0 };
 
-  function render(name) {
-    if (name === current) return;
+  function render(next) {
     const previous = current;
-    current = name;
-    for (const [key, screen] of Object.entries(screens)) screen.hidden = key !== name;
-    nav.hidden = name === 'scan';
+    current = next;
+    if (next.view === previous.view && next.arg === previous.arg) return;
+    for (const [key, screen] of Object.entries(screens)) screen.hidden = key !== next.view;
+    nav.hidden = next.view === 'scan';
+    const section = ['series', 'author'].includes(next.view) ? 'home' : next.view;
     for (const [key, button] of Object.entries(buttons)) {
-      if (key === name) button.setAttribute('aria-current', 'page');
+      if (key === section) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
     window.scrollTo(0, 0);
-    onLeave(previous);
+    onLeave(previous.view);
+    onEnter(next.view, next.arg);
   }
 
-  function show(name) {
-    if (name === current) return;
-    if (name === 'home') {
-      if (history.state?.view) history.back();
-    } else if (history.state?.view) {
-      history.replaceState({ view: name }, '');
-    } else {
-      history.pushState({ view: name }, '');
+  const home = () => ({ view: 'home', arg: '', depth: 0 });
+
+  function show(view, arg = '') {
+    if (view === current.view && arg === current.arg) return;
+    if (view === 'home') {
+      if (current.depth) history.go(-current.depth);
+      render(home());
+      return;
     }
-    render(name);
+    const next = { view, arg, depth: current.depth + 1 };
+    history.pushState(next, '');
+    render(next);
   }
 
   // Après un rechargement de la page, on repart de la bibliothèque.
   if (history.state?.view) history.replaceState(null, '');
   window.addEventListener('popstate', () => {
+    const state = history.state;
     // La caméra ne redémarre pas toute seule avec le bouton Suivant.
-    const name = history.state?.view;
-    render(name && name !== 'scan' ? name : 'home');
+    render(state?.view && state.view !== 'scan' ? state : home());
   });
   buttons.home.onclick = () => show('home');
   buttons.settings.onclick = () => show('settings');
-  return { show, current: () => current };
+  return { show, back: () => history.back(), current: () => current.view };
 }

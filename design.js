@@ -1,5 +1,6 @@
 // Éléments visuels : couvertures de la bibliothèque, fiche, filtres rapides et scan.
 import { showCover } from './cover.js';
+import { ownedVolumes } from './collections.js';
 
 // Couleurs foncées : le texte blanc reste lisible dessus.
 const COLORS = ['#4C3A8C', '#9A3412', '#1E3A8A', '#14532D', '#7F1D1D',
@@ -30,10 +31,10 @@ function badgeText(notes) {
 }
 
 // La couverture de couleur reste visible tant que la vraie image n'est pas chargée.
-function artwork(book) {
+function artwork(book, color = coverColor(book)) {
   const art = element('span', 'art');
   art.setAttribute('aria-hidden', 'true');
-  art.style.background = coverColor(book);
+  art.style.background = color;
   art.append(element('span', 'art-title', titleOf(book)), element('span', 'art-volume', book.volume || ''));
   const img = element('img');
   img.alt = '';
@@ -64,6 +65,28 @@ export function bookCard(book, classing, notes, onOpen) {
   const art = artwork(book);
   if (notes) art.append(element('span', 'badge', badgeText(notes)));
   button.append(text, art);
+  button.onclick = onOpen;
+  li.append(button);
+  return li;
+}
+
+// Une collection : la couverture de son premier tome, posée sur une pile.
+export function collectionCard(collection, allBooks, onOpen) {
+  const li = element('li');
+  const button = element('button', 'card collection');
+  button.type = 'button';
+  const tomes = ownedVolumes(collection.key, allBooks).size;
+  const total = tomes ? tomes + ' tome(s)' : collection.books.length + ' livre(s)';
+  const text = element('span', 'sr', collection.name);
+  text.append(element('small', '', 'Collection, ' + total));
+  const rank = (b) => (b.photo || b.coverChoice || (b.coverUrl && !b.coverHidden) ? 0 : 1000) +
+    (Number(b.volume) || 999);
+  const first = [...collection.books].sort((a, b) => rank(a) - rank(b))[0];
+  const art = artwork({ ...first, title: collection.name, volume: '' }, coverColor({ title: collection.name }));
+  art.append(element('span', 'badge', total));
+  const name = element('span', 'caption', collection.name);
+  name.setAttribute('aria-hidden', 'true');
+  button.append(text, art, name);
   button.onclick = onOpen;
   li.append(button);
   return li;

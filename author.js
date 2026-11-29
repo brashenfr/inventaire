@@ -4,6 +4,8 @@ import { searchBnf, parseXml } from './lookup.js';
 import { getLookup, saveLookup } from './db.js';
 import { authorKey } from './series.js';
 import { norm } from './list.js';
+import { groupBooks, canon } from './merge.js';
+import { addSummaries } from './summaries.js';
 
 const PAGE = 200;
 const MAX_PAGES = 3;  // 600 notices au plus par nom
@@ -95,55 +97,74 @@ function readBook(record, id) {
     volume ||= part;
     title = sub(heading, 'i') || title;
   }
-  return { title, series, volume: volume.match(/\d+/)?.[0] ?? '' };
+  return {
+    title, series, volume: volume.match(/\d+/)?.[0] ?? '',
+    original: sub(tagged('454')[0], 't'),
+    isbn: tagged('010').map((f) => sub(f, 'a').replace(/[^\dX]/gi, '')).find((i) => i.length >= 10) ?? '',
+    summary: sub(tagged('330')[0], 'a'),
+    year: (sub(tagged('214')[0], 'd') || sub(tagged('210')[0], 'd')).match(/\d{4}/)?.[0] ?? ''
+  };
 }
 
-const mostFrequent = (map) => [...map].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
-const count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
 const compare = (a, b) => a.localeCompare(b, 'fr', { numeric: true, sensitivity: 'base' });
 
-// Réunit les rééditions : une ligne par saga, puis les autres titres.
-export function groupBooks(all) {
-  // Une « série » dont tous les numéros dépassent 150 est le catalogue d'une collection
-  // d'éditeur (« Le livre de poche » 27010), pas une saga.
-  const lowest = new Map();
-  for (const { series, volume } of all) {
-    const number = volume ? Number(volume) : Infinity;
-    lowest.set(norm(series), Math.min(number, lowest.get(norm(series)) ?? Infinity));
-  }
-  const books = all.map((book) => {
-    const low = lowest.get(norm(book.series));
-    return book.series && low > 150 && low !== Infinity ? { ...book, series: '', volume: '' } : book;
-  });
-  const sagas = new Map();
-  for (const book of books) {
-    const key = norm(book.series);
-    if (!key) continue;
-    if (!sagas.has(key)) sagas.set(key, { names: new Map(), volumes: new Map(), titles: new Set() });
-    const saga = sagas.get(key);
-    count(saga.names, book.series);
-    if (norm(book.title) !== key) {
-      saga.titles.add(norm(book.title));
-      if (book.volume) {
-        const number = Number(book.volume);
-        if (!saga.volumes.has(number)) saga.volumes.set(number, new Map());
-        count(saga.volumes.get(number), book.title);
-      }
+// Retire la saga consultée : tous ses noms, et tout ce qui ne reprend que ses titres.
+export function withoutSaga(names, keys, titles) {
+  const known = new Set(titles);
+  const named = (item) => [item.name, ...item.aliases].some((n) => keys.has(norm(n)));
+  for (const name of names) {
+    for (const saga of name.sagas) {
+      if (named(saga)) saga.volumes.forEach(([, title]) => known.add(norm(title)));
     }
   }
-  const inSaga = new Set([...sagas].flatMap(([key, saga]) => [key, ...saga.titles]));
-  const others = new Map();
-  for (const book of books) {
-    const key = norm(book.title);
-    if (!book.series && key && !inSaga.has(key) && !others.has(key)) others.set(key, book.title);
+  const same = (title) => keys.has(norm(title)) || known.has(norm(title));
+  return names.map((name) => ({
+    ...name,
+    sagas: name.sagas.filter((saga) => !named(saga) &&
+      !(saga.volumes.length && saga.volumes.every(([, title]) => same(title)))),
+    others: name.others.filter((book) => !named(book) && ![book.name, ...book.aliases].some(same))
+  }));
+}
+
+// Auteur d'un de tes livres. Sans ISBN, on reprend le numéro d'un autre livre au même nom,
+// à condition qu'il n'y en ait qu'un.
+export async function identify(book, books) {
+  const found = new Map();
+  for (const other of books) {
+    const author = await authorOfIsbn(other.isbn);
+    if (author) found.set(other.id, author);
   }
-  return {
-    sagas: [...sagas.values()].map((saga) => ({
-      name: mostFrequent(saga.names),
-      volumes: [...saga.volumes].sort((a, b) => a[0] - b[0]).map(([n, titles]) => [n, mostFrequent(titles)])
-    })).sort((a, b) => compare(a.name, b.name)),
-    others: [...others.values()].sort(compare)
+  let author = found.get(book.id) ?? null;
+  if (!author && authorKey(book.author)) {
+    const same = new Map(books.filter((b) => found.has(b.id) && authorKey(b.author) === authorKey(book.author))
+      .map((b) => [found.get(b.id).id, found.get(b.id)]));
+    if (same.size === 1) [author] = same.values();
+  }
+  return { author, ids: new Map([...found].map(([id, a]) => [id, a.id])) };
+}
+
+// Les découvertes : sagas puis autres livres, une seule ligne par titre même s'il paraît
+// sous plusieurs noms.
+export function discoveries(names) {
+  const items = new Map();
+  const add = (type, entry, name) => {
+    const key = type + '|' + canon(entry.name);
+    if (!items.has(key)) {
+      items.set(key, { volumes: [], ...entry, type, title: entry.name, under: [] });
+    }
+    const item = items.get(key);
+    if ((entry.volumes?.length ?? 0) > item.volumes.length) item.volumes = entry.volumes;
+    item.aliases = [...new Set([...item.aliases, ...entry.aliases])];
+    item.isbns = [...new Set([...item.isbns, ...entry.isbns])].slice(0, 4);
+    if (!item.summary) Object.assign(item, { summary: entry.summary, summaryOfFirst: entry.summaryOfFirst });
+    if (!item.under.includes(fullName(name))) item.under.push(fullName(name));
   };
+  for (const name of names) {
+    for (const saga of name.sagas) add('saga', saga, name);
+    for (const book of name.others) add('book', book, name);
+  }
+  return [...items.values()].sort((a, b) =>
+    (a.type === 'book') - (b.type === 'book') || compare(a.title, b.title));
 }
 
 async function booksBy(name) {
@@ -160,8 +181,26 @@ async function booksBy(name) {
   return { ...groupBooks(found), partial };
 }
 
-const cacheKey = (id) => 'auteur:' + id;
+// « auteur2 » : les listes mémorisées par l'ancienne version sont refaites.
+const cacheKey = (id) => 'auteur2:' + id;
 const pending = new Map();
+
+// Les résumés arrivent après la liste. S'ils échouent, on réessaiera à la prochaine visite.
+async function completeSummaries(result) {
+  const items = discoveries(result.names);
+  // Au nouvel essai, on ne recherche plus par leur nom les sagas déjà servies.
+  for (const item of items) item.wiki = wikiOf(result, item) ?? undefined;
+  try {
+    await addSummaries(items, result.names.map(fullName));
+    result.summariesDone = true;
+  } catch { result.summariesDone = false; }
+  // Ce qui a été reçu est mémorisé, même après une erreur.
+  result.wiki = { ...result.wiki, ...Object.fromEntries(items.filter((i) => i.wiki).map((i) => [i.type + '|' + canon(i.title), i.wiki])) };
+  await saveLookup(result);
+  return result;
+}
+
+export const wikiOf = (result, item) => result.wiki?.[item.type + '|' + canon(item.title)] ?? null;
 
 export const savedAuthor = (id) => getLookup(cacheKey(id));
 
@@ -170,12 +209,12 @@ export function loadAuthor(author, refresh = false) {
   if (!pending.has(author.id)) {
     pending.set(author.id, (async () => {
       const saved = await savedAuthor(author.id);
-      if (saved && !refresh) return saved;
+      if (saved && !refresh) return saved.summariesDone ? saved : completeSummaries(saved);
       const names = [];
       for (const name of await penNames(author)) names.push({ ...name, ...await booksBy(name) });
       const result = { isbn: cacheKey(author.id), names, source: 'BnF', date: new Date().toISOString() };
       await saveLookup(result);
-      return result;
+      return completeSummaries(result);
     })().finally(() => pending.delete(author.id)));
   }
   return pending.get(author.id);

@@ -13,8 +13,13 @@ import { searchCovers } from './coversearch.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
 import { createViews } from './views.js';
-import { createAuthorBox } from './authorbox.js';
-import { bookCard, coverColor, renderChips, renderSheet, renderSession } from './design.js';
+import { createAuthorPage } from './authorpage.js';
+import { identify, fullName } from './author.js';
+import { groupLibrary, collectionOf } from './collections.js';
+import { authorKey } from './series.js';
+import { createSeriesPage } from './seriespage.js';
+import { createTorch } from './torch.js';
+import { bookCard, collectionCard, coverColor, renderChips, renderSheet, renderSession } from './design.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('editForm');
@@ -81,9 +86,71 @@ async function refresh() {
     refresh().catch(showError);
   });
   $('list').querySelectorAll('img').forEach(releaseCover);
-  $('list').replaceChildren(...books.map((book) =>
-    bookCard(book, classes.get(book.id), relations.get(book.id), () => openEditor(book))));
+  const card = (book) =>
+    bookCard(book, classes.get(book.id), relations.get(book.id), () => openEditor(book));
+  $('modeCollections').setAttribute('aria-pressed', String(mode === 'collections'));
+  $('modeBooks').setAttribute('aria-pressed', String(mode === 'books'));
+  $('list').replaceChildren(...(mode === 'books' ? books.map(card)
+    : groupLibrary(books).map(({ book, collection }) => (book ? card(book)
+      : collectionCard(collection, all, () => openSeries(collection.key))))));
+  if (!seriesPage.update(all) && views.current() === 'series') views.show('home');
+  if (!authorPage.update(all) && views.current() === 'author') views.show('home');
 }
+
+let mode = 'collections';
+try { if (localStorage.getItem('homeView') === 'books') mode = 'books'; } catch {}
+for (const [id, value] of [['modeCollections', 'collections'], ['modeBooks', 'books']]) {
+  $(id).onclick = () => {
+    mode = value;
+    try { localStorage.setItem('homeView', value); } catch {}
+    refresh().catch(showError);
+  };
+}
+
+const seriesPage = createSeriesPage({
+  title: $('seriesTitle'), summary: $('seriesSummary'), tiles: $('seriesTiles'),
+  missingButton: $('btnMissing'), status: $('seriesStatus'), list: $('seriesList'),
+  openBook: (book) => openEditor(book)
+});
+
+const openSeries = (key) => views.show('series', key);
+
+// Le bouton « Découvrir » porte le nom de l'auteur ; il ouvre sa page.
+async function authorButton(button, book, isCurrent) {
+  button.hidden = true;
+  if (!book || book.isDraft) return;
+  const { author } = await identify(book, await getBooks());
+  const name = author ? fullName(author) : book.author;
+  if (!authorKey(name) || !isCurrent()) return;
+  button.textContent = 'Découvrir ' + name + ' ›';
+  button.onclick = () => {
+    if ($('editor').open) $('editor').close();
+    views.show('author', book.id);
+  };
+  button.hidden = false;
+}
+
+async function enterScreen(name, arg) {
+  if (name === 'series') {
+    const books = await ensureSuggestions(await getBooks());
+    seriesPage.open(arg, books);
+    const example = books.find((b) => b.author && collectionOf(b)?.key === arg);
+    await authorButton($('btnSeriesAuthor'), example,
+      () => views.current() === 'series');
+  } else if (name === 'author') {
+    if (!await authorPage.open(arg, await getBooks())) views.show('home');
+  }
+}
+
+const authorPage = createAuthorPage({
+  title: $('authorTitle'), alias: $('authorAlias'), ownedList: $('authorOwned'),
+  wishSection: $('wishSection'), wishList: $('authorWishes'), status: $('authorStatus'),
+  foundList: $('authorFound'), hiddenBox: $('hiddenBox'), hiddenSummary: $('hiddenSummary'),
+  hiddenList: $('authorHidden'), refreshButton: $('btnAuthorRefresh'),
+  openBook: (book) => openEditor(book), openCollection: openSeries
+});
+$('btnAuthorBack').onclick = () => views.back();
+$('btnSeriesBack').onclick = () => views.back();
 
 // Enregistre un ISBN, sauf s'il est déjà dans la liste.
 async function addIsbn(isbn) {
@@ -113,7 +180,10 @@ function showError(e) {
   status('Erreur : ' + e.message);
 }
 
+const torch = createTorch({ button: $('btnTorch'), note: $('torchNote'), video: $('video') });
+
 function stopCamera() {
+  torch.reset();
   stopScanner();
   $('video').hidden = true;
 }
@@ -125,9 +195,10 @@ function stopScan() {
 }
 
 const views = createViews({
-  screens: { home: $('viewHome'), settings: $('viewSettings'), scan: $('viewScan') },
+  screens: { home: $('viewHome'), series: $('viewSeries'), author: $('viewAuthor'), settings: $('viewSettings'), scan: $('viewScan') },
   nav: $('nav'), buttons: { home: $('navHome'), settings: $('navSettings') },
-  onLeave: (name) => { if (name === 'scan') stopCamera(); }
+  onLeave: (name) => { if (name === 'scan') stopCamera(); },
+  onEnter: (name, arg) => { enterScreen(name, arg).catch(showError); }
 });
 
 $('btnStart').onclick = async () => {
@@ -145,6 +216,7 @@ $('btnStart').onclick = async () => {
       if (!isbn) { signal('error'); status('Pas un ISBN : ' + raw); return; }
       try { await addIsbn(isbn); } catch (e) { showError(e); }
     }, (e) => { stopCamera(); showError(e); });
+    if (!$('video').hidden && views.current() === 'scan') torch.attach();
   } catch (e) {
     // L'écran reste ouvert pour permettre la saisie à la main.
     stopCamera();
@@ -365,12 +437,6 @@ async function showSheet(book) {
     current, classifyAll(books).get(current.id));
 }
 
-const authorBox = createAuthorBox({
-  details: $('authorBox'), ownedList: $('authorOwned'), status: $('authorStatus'),
-  results: $('authorResults'), refreshButton: $('btnAuthorRefresh'),
-  openBook: (book) => { $('editor').close(); openEditor(book); }
-});
-
 async function loadClass(book) {
   const books = await ensureSuggestions(await getBooks());
   const current = books.find((b) => b.id === book.id) ?? book;
@@ -404,7 +470,7 @@ function openEditor(book) {
   showRelations(book).catch(showError);
   renderCover();
   showSheet(book).catch(showError);
-  authorBox.load(book).catch(showError);
+  authorButton($('btnBookAuthor'), book, () => editing?.id === book.id).catch(showError);
   // Un livre à saisir s'ouvre directement en modification.
   setMode(book.isDraft === true || (book.lookup === 'notfound' && !book.title));
   $('editor').showModal();
@@ -426,7 +492,7 @@ function updateOpenEditor(book) {
   editing = book;
   // La notice vient d'arriver : on peut maintenant reconnaître le contenu.
   if (lookupArrived) {
-    authorBox.load(book).catch(showError);
+    authorButton($('btnBookAuthor'), book, () => editing?.id === book.id).catch(showError);
     picker.reset();
     loadPicker(book).catch(showError);
     classBox.reset();
