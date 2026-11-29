@@ -128,3 +128,13 @@ dialog { width: min(92vw, 560px); box-sizing: border-box; border: 0; border-radi
 #candidates button { margin: 0; padding: 6px; min-width: 0; overflow-wrap: anywhere; font-weight: 400; }
 #candidates img { display: block; width: 100%; height: 160px; object-fit: contain; }
 #previewImg { display: block; max-width: 100%; max-height: 55vh; margin: 0 auto; }
+
+/* Du même auteur */
+#authorBox h3 { font-size: 16px; margin: 8px 0; }
+#authorBox h4 { margin: 16px 0 4px; font-size: 15px; }
+#authorBox ul { margin: 0; padding: 0 0 4px; list-style: none; font-size: 14px; }
+#authorResults li { padding: 6px 0; border-bottom: 1px solid var(--field); }
+#authorOwned button { text-align: left; font-weight: 500; min-height: 44px; }
+.saga summary { padding: 12px 0; font-size: 14px; overflow-wrap: anywhere; }
+.owned { margin-left: 8px; padding: 2px 8px; border-radius: 8px; background: #DDF5E4; color: #14532D; font-size: 12px; white-space: nowrap; }
+#authorStatus { font-size: 13px; color: var(--soft); }

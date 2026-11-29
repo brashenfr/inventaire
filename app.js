@@ -13,6 +13,7 @@ import { searchCovers } from './coversearch.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
 import { createViews } from './views.js';
+import { createAuthorBox } from './authorbox.js';
 import { bookCard, coverColor, renderChips, renderSheet, renderSession } from './design.js';
 
 const $ = (id) => document.getElementById(id);
@@ -364,6 +365,12 @@ async function showSheet(book) {
     current, classifyAll(books).get(current.id));
 }
 
+const authorBox = createAuthorBox({
+  details: $('authorBox'), ownedList: $('authorOwned'), status: $('authorStatus'),
+  results: $('authorResults'), refreshButton: $('btnAuthorRefresh'),
+  openBook: (book) => { $('editor').close(); openEditor(book); }
+});
+
 async function loadClass(book) {
   const books = await ensureSuggestions(await getBooks());
   const current = books.find((b) => b.id === book.id) ?? book;
@@ -397,6 +404,7 @@ function openEditor(book) {
   showRelations(book).catch(showError);
   renderCover();
   showSheet(book).catch(showError);
+  authorBox.load(book).catch(showError);
   // Un livre à saisir s'ouvre directement en modification.
   setMode(book.isDraft === true || (book.lookup === 'notfound' && !book.title));
   $('editor').showModal();
@@ -418,6 +426,7 @@ function updateOpenEditor(book) {
   editing = book;
   // La notice vient d'arriver : on peut maintenant reconnaître le contenu.
   if (lookupArrived) {
+    authorBox.load(book).catch(showError);
     picker.reset();
     loadPicker(book).catch(showError);
     classBox.reset();
