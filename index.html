@@ -5,87 +5,126 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mon inventaire</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#1565c0">
+<meta name="theme-color" content="#F7F8FC">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>Mon inventaire</h1>
-<p id="offline" role="status" hidden>Hors connexion : tes livres restent consultables. Les recherches automatiques reprendront avec le réseau.</p>
-<button type="button" id="btnInstall" hidden>Installer l'appli sur l'écran d'accueil</button>
+<div id="viewHome">
+  <header>
+    <div class="titlebar">
+      <h1>Ma bibliothèque</h1>
+      <span><span id="count">0</span> livre(s)</span>
+    </div>
+    <p id="offline" role="status" hidden>Hors connexion : tes livres restent consultables. Les recherches automatiques reprendront avec le réseau.</p>
+    <button type="button" id="btnInstall" hidden>Installer l'appli sur l'écran d'accueil</button>
+    <input type="search" id="searchText" aria-label="Rechercher" placeholder="Titre, auteur, série, ISBN">
+    <div id="chips" role="group" aria-label="Filtrer par genre"></div>
+    <details id="filters">
+      <summary>Trier et filtrer</summary>
+      <label>Trier par
+        <select id="sort">
+          <option value="recent">Ajout le plus récent</option>
+          <option value="oldest">Ajout le plus ancien</option>
+          <option value="series">Série et tome</option>
+          <option value="title">Titre</option>
+          <option value="author">Auteur (tel qu'il est écrit)</option>
+        </select></label>
+      <label>Série <select id="filterSeries"></select></label>
+      <label>Éditeur <select id="filterPublisher"></select></label>
+      <label>Catégorie <select id="filterCategory"></select></label>
+      <label>Genre <select id="filterGenre"></select></label>
+      <label>Afficher
+        <select id="filterFlag">
+          <option value="">Tous les livres</option>
+          <option value="signed">Dédicacés</option>
+          <option value="customCover">Couverture personnalisée</option>
+          <option value="ebook">Avec version numérique</option>
+          <option value="incomplete">À compléter</option>
+          <option value="related">Doublons et éditions</option>
+        </select></label>
+    </details>
+    <p id="shownCount" role="status"></p>
+    <button type="button" id="btnReset" hidden>Effacer la recherche et les filtres</button>
+  </header>
+  <ul id="list"></ul>
+  <p id="toast" role="status"></p>
+  <button type="button" id="btnStart">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M8 8v8M11 8v8M16 8v8"/></svg>Scanner
+  </button>
+</div>
 
-<section>
-  <button id="btnStart" class="primary">Scanner à la chaîne</button>
-  <button id="btnStop" hidden>Arrêter le scan</button>
-  <video id="video" playsinline muted hidden></video>
-  <p id="status" role="status"></p>
-  <button id="btnCopy" hidden>Ajouter un 2e exemplaire</button>
-</section>
+<div id="viewSettings" hidden>
+  <h1>Réglages</h1>
+  <section class="panel">
+    <label class="check"><input type="checkbox" id="optSound"> Son</label>
+    <label class="check"><input type="checkbox" id="optVibration"> Vibration</label>
+    <p><small id="offlineState"></small></p>
+  </section>
+  <details id="backupSection" class="panel">
+    <summary>Sauvegarde</summary>
+    <p id="lastBackup"></p>
+    <button type="button" id="btnBackup" class="primary">Sauvegarder (avec les photos)</button>
+    <button type="button" id="btnRestore">Restaurer une sauvegarde</button>
+    <input type="file" id="restoreInput" accept=".json,application/json" hidden>
+    <button type="button" id="btnCsv">Exporter pour un tableur (CSV)</button>
+    <p id="backupStatus" role="status"></p>
+    <p><small>Garde une copie de la sauvegarde ailleurs que sur ce téléphone.
+      Elle contient tout ton inventaire : ne la dépose pas sur un site public.</small></p>
+  </details>
+</div>
 
-<section>
-  <form id="manualForm">
-    <input id="manualIsbn" autocomplete="off" placeholder="ISBN à la main">
-    <button>Ajouter cet ISBN</button>
-  </form>
-  <button id="btnNoIsbn">Ajouter un livre sans ISBN</button>
-</section>
+<div id="viewScan" hidden>
+  <div class="scanbar">
+    <h1>Scan à la chaîne</h1>
+    <button type="button" id="btnStop">Terminer</button>
+  </div>
+  <div id="camera">
+    <video id="video" playsinline muted hidden></video>
+    <svg viewBox="0 0 310 200" preserveAspectRatio="none" aria-hidden="true"><path d="M3 40V15Q3 3 15 3H40M270 3H295Q307 3 307 15V40M307 160V185Q307 197 295 197H270M40 197H15Q3 197 3 185V160"/></svg>
+  </div>
+  <section id="sheetScan">
+    <p id="status" role="status"></p>
+    <h2 id="sessionCount"></h2>
+    <ul id="session"></ul>
+    <button type="button" id="btnCopy" hidden>Ajouter un 2e exemplaire</button>
+    <details id="manualBox">
+      <summary>Saisir un ISBN à la main</summary>
+      <form id="manualForm">
+        <input id="manualIsbn" autocomplete="off" inputmode="numeric" aria-label="ISBN à la main" placeholder="ISBN à la main">
+        <button class="primary">Ajouter cet ISBN</button>
+      </form>
+      <button type="button" id="btnNoIsbn">Ajouter un livre sans ISBN</button>
+    </details>
+  </section>
+</div>
 
-<details>
-  <summary>Réglages</summary>
-  <label><input type="checkbox" id="optSound"> Son</label>
-  <label><input type="checkbox" id="optVibration"> Vibration</label>
-  <p><small id="offlineState"></small></p>
-</details>
-
-<details id="backupSection">
-  <summary>Sauvegarde</summary>
-  <p id="lastBackup"></p>
-  <button type="button" id="btnBackup" class="primary">Sauvegarder (avec les photos)</button>
-  <button type="button" id="btnRestore">Restaurer une sauvegarde</button>
-  <input type="file" id="restoreInput" accept=".json,application/json" hidden>
-  <button type="button" id="btnCsv">Exporter pour un tableur (CSV)</button>
-  <p id="backupStatus" role="status"></p>
-  <p><small>Garde une copie de la sauvegarde ailleurs que sur ce téléphone.
-    Elle contient tout ton inventaire : ne la dépose pas sur un site public.</small></p>
-</details>
-
-<h2>Mes livres (<span id="count">0</span>)</h2>
-<input type="search" id="searchText" aria-label="Rechercher" placeholder="Rechercher : titre, auteur, série, ISBN...">
-<details>
-  <summary>Trier et filtrer</summary>
-  <label>Trier par
-    <select id="sort">
-      <option value="recent">Ajout le plus récent</option>
-      <option value="oldest">Ajout le plus ancien</option>
-      <option value="series">Série et tome</option>
-      <option value="title">Titre</option>
-      <option value="author">Auteur (tel qu'il est écrit)</option>
-    </select></label>
-  <label>Série <select id="filterSeries"></select></label>
-  <label>Éditeur <select id="filterPublisher"></select></label>
-  <label>Catégorie <select id="filterCategory"></select></label>
-  <label>Genre <select id="filterGenre"></select></label>
-  <label>Afficher
-    <select id="filterFlag">
-      <option value="">Tous les livres</option>
-      <option value="signed">Dédicacés</option>
-      <option value="customCover">Couverture personnalisée</option>
-      <option value="ebook">Avec version numérique</option>
-      <option value="incomplete">À compléter</option>
-      <option value="related">Doublons et éditions</option>
-    </select></label>
-</details>
-<p id="shownCount" role="status"></p>
-<button type="button" id="btnReset" hidden>Effacer la recherche et les filtres</button>
-<ul id="list"></ul>
+<nav id="nav" aria-label="Sections">
+  <button type="button" id="navHome" aria-current="page">Bibliothèque</button>
+  <button type="button" id="navSettings">Réglages</button>
+</nav>
 
 <dialog id="editor">
   <form id="editForm" method="dialog">
-    <button type="button" id="btnZoom" aria-label="Voir la couverture en plein écran" hidden>
-      <img id="coverLarge" alt="Couverture">
-      <small>Touche l'image pour l'agrandir</small>
-    </button>
+    <div class="topbar">
+      <button type="button" id="btnCancel">‹ Bibliothèque</button>
+      <button type="button" id="btnEdit" class="view-only">Modifier</button>
+    </div>
+    <div class="hero">
+      <span id="heroPlaceholder" aria-hidden="true"></span>
+      <button type="button" id="btnZoom" aria-label="Voir la couverture en plein écran" hidden>
+        <img id="coverLarge" alt="Couverture">
+      </button>
+    </div>
     <p id="coverInfo"></p>
+    <div class="view-only">
+      <h2 id="sheetTitle"></h2>
+      <p id="sheetSub"></p>
+      <p id="sheetChips" class="tags"></p>
+      <ul id="relations"></ul>
+      <dl id="sheetInfo"></dl>
+    </div>
+    <div class="edit-only">
     <button type="button" id="btnPhoto">Photographier ma couverture</button>
     <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
     <button type="button" id="btnGallery">Choisir une photo du téléphone</button>
@@ -123,18 +162,17 @@
     </details>
     <label>Contient (tes choix et ton texte) <input name="contains"></label>
     <p id="containsInfo"></p>
-    <ul id="relations"></ul>
     <label class="check"><input type="checkbox" name="signed"> Dédicacé par l'auteur</label>
     <input name="signedNote" aria-label="Note sur la dédicace" placeholder="Dédicace : auteur, date, lieu...">
     <label class="check"><input type="checkbox" name="customCover"> Couverture personnalisée</label>
     <input name="customCoverNote" aria-label="Note sur la couverture" placeholder="Couverture : précisions">
     <label class="check"><input type="checkbox" name="ebook"> J'ai aussi la version numérique</label>
     <input name="ebookNote" aria-label="Note sur la version numérique" placeholder="Kindle, autre liseuse...">
-    <p id="editError" role="alert"></p>
     <button type="button" id="btnSave" class="primary">Enregistrer</button>
-    <button type="button" id="btnRetry">Relancer la recherche</button>
-    <button type="button" id="btnCancel">Fermer</button>
     <button type="button" id="btnDelete">Supprimer ce livre</button>
+    </div>
+    <p id="editError" role="alert"></p>
+    <button type="button" id="btnRetry" class="edit-only">Relancer la recherche</button>
   </form>
 </dialog>
 

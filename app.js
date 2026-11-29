@@ -12,13 +12,28 @@ import { ensureSuggestions, classifyAll } from './classify.js';
 import { searchCovers } from './coversearch.js';
 import { startScanner, stopScanner } from './scanner.js';
 import { settings, setSetting, unlockAudio, signal } from './feedback.js';
+import { createViews } from './views.js';
+import { bookCard, coverColor, renderChips, renderSheet, renderSession } from './design.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('editForm');
 let editing = null;       // livre ouvert dans la fiche
 let duplicateIsbn = null; // dernier doublon signalé
 
-function status(msg) { $('status').textContent = msg; }
+let toastTimer = 0;
+// Le message s'affiche sur l'écran de scan et, quelques secondes, sur l'accueil.
+function status(msg) {
+  $('status').textContent = msg;
+  $('toast').textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 5000);
+}
+
+let session = []; // ce qui a été lu depuis l'ouverture du scan
+
+async function showSession() {
+  renderSession($('sessionCount'), $('session'), session, await getBooks());
+}
 
 function offerCopy(isbn) {
   duplicateIsbn = isbn;
@@ -59,40 +74,14 @@ async function refresh() {
   $('shownCount').textContent = !filtered ? ''
     : books.length ? books.length + ' livre(s) affiché(s) sur ' + all.length : 'Aucun livre ne correspond';
   $('btnReset').hidden = !filtered;
+  renderChips($('chips'), shownClasses, options.genre, !options.genre && !options.category, (genre) => {
+    $('filterGenre').value = genre;
+    if (!genre) $('filterCategory').value = '';
+    refresh().catch(showError);
+  });
   $('list').querySelectorAll('img').forEach(releaseCover);
-  $('list').replaceChildren(...books.map((book) => {
-    const li = document.createElement('li');
-    const button = document.createElement('button');
-    const details = document.createElement('small');
-    const text = document.createElement('span');
-    text.textContent = book.title ||
-      (book.lookup === 'notfound' ? 'Introuvable : à compléter' : book.isbn ? 'Recherche en attente' : 'À compléter');
-    const shownClass = classes.get(book.id);
-    details.textContent = [
-      book.author,
-      [shownClass.category, ...shownClass.genres].filter(Boolean).join(', '),
-      book.series && book.series + (book.volume ? ' ' + book.volume : ''),
-      book.publisher, book.isbn || 'sans ISBN',
-      book.signed && 'dédicacé', book.customCover && 'couverture perso', book.ebook && 'numérique',
-      new Date(book.addedAt).toLocaleDateString('fr-FR')
-    ].filter(Boolean).join(' · ');
-    text.append(details);
-    const found = relations.get(book.id);
-    if (found) {
-      const note = document.createElement('small');
-      note.className = 'relation';
-      note.textContent = found[0] + (found.length > 1 ? ' (+' + (found.length - 1) + ', voir la fiche)' : '');
-      text.append(note);
-    }
-    const img = document.createElement('img');
-    img.alt = '';
-    img.loading = 'lazy';
-    if (showCover(img, book)) button.append(img);
-    button.append(text);
-    button.onclick = () => openEditor(book);
-    li.append(button);
-    return li;
-  }));
+  $('list').replaceChildren(...books.map((book) =>
+    bookCard(book, classes.get(book.id), relations.get(book.id), () => openEditor(book))));
 }
 
 // Enregistre un ISBN, sauf s'il est déjà dans la liste.
@@ -100,6 +89,8 @@ async function addIsbn(isbn) {
   const existing = await findByIsbn(isbn);
   if (existing.length) {
     signal('duplicate');
+    session.unshift({ kind: 'duplicate', isbn, id: existing[0].id });
+    showSession().catch(showError);
     status('Déjà dans la liste : ' + (existing[0].title || isbn));
     offerCopy(isbn);
     return null;
@@ -107,6 +98,8 @@ async function addIsbn(isbn) {
   const book = newBook({ isbn });
   await saveBook(book);
   signal('success');
+  session.unshift({ kind: 'added', isbn, id: book.id });
+  showSession().catch(showError);
   status('Ajouté : ' + isbn);
   offerCopy(null);
   await refresh();
@@ -119,31 +112,46 @@ function showError(e) {
   status('Erreur : ' + e.message);
 }
 
-function stopScan() {
+function stopCamera() {
   stopScanner();
   $('video').hidden = true;
-  $('btnStop').hidden = true;
-  $('btnStart').hidden = false;
 }
+
+// Ferme l'écran de scan s'il est ouvert.
+function stopScan() {
+  stopCamera();
+  if (views.current() === 'scan') views.show('home');
+}
+
+const views = createViews({
+  screens: { home: $('viewHome'), settings: $('viewSettings'), scan: $('viewScan') },
+  nav: $('nav'), buttons: { home: $('navHome'), settings: $('navSettings') },
+  onLeave: (name) => { if (name === 'scan') stopCamera(); }
+});
 
 $('btnStart').onclick = async () => {
   unlockAudio();
-  $('btnStart').hidden = true;
-  $('btnStop').hidden = false;
+  session = [];
+  offerCopy(null);
+  $('manualBox').open = false;
+  views.show('scan');
+  showSession().catch(showError);
   $('video').hidden = false;
-  status('Vise un code-barres');
+  status('Place le code-barres dans le cadre');
   try {
     await startScanner($('video'), async (raw) => {
       const isbn = toIsbn13(raw);
       if (!isbn) { signal('error'); status('Pas un ISBN : ' + raw); return; }
       try { await addIsbn(isbn); } catch (e) { showError(e); }
-    }, (e) => { stopScan(); showError(e); });
+    }, (e) => { stopCamera(); showError(e); });
   } catch (e) {
-    stopScan();
+    // L'écran reste ouvert pour permettre la saisie à la main.
+    stopCamera();
+    $('manualBox').open = true;
     showError(e);
   }
 };
-$('btnStop').onclick = () => { stopScan(); status('Scan arrêté'); };
+$('btnStop').onclick = () => { stopScan(); status('Scan terminé'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); });
 
 $('manualForm').onsubmit = async (event) => {
@@ -151,7 +159,6 @@ $('manualForm').onsubmit = async (event) => {
   unlockAudio();
   const isbn = toIsbn13($('manualIsbn').value);
   if (!isbn) { signal('error'); status('ISBN invalide : vérifie la saisie'); return; }
-  stopScan();
   try {
     const book = await addIsbn(isbn);
     $('manualIsbn').value = '';
@@ -170,6 +177,7 @@ $('btnCopy').onclick = async () => {
     await saveBook(newBook(fields));
     status('2e exemplaire ou suivant ajouté');
     await refresh();
+    await showSession();
     queueLookups();
   } catch (e) { showError(e); }
 };
@@ -195,6 +203,9 @@ async function showNotices(book) {
 function renderCover() {
   const visible = showCover($('coverLarge'), editing, true);
   $('btnZoom').hidden = !visible;
+  const placeholder = $('heroPlaceholder');
+  placeholder.textContent = editing.title || 'Sans titre';
+  placeholder.style.background = coverColor(editing);
   const choice = editing.coverChoice;
   $('coverInfo').textContent = editing.photo ? 'Ta photo'
     : choice ? 'Ton choix. Source : ' + (choice.source === 'BnF' ? 'Bibliothèque nationale de France' : choice.source) +
@@ -342,6 +353,17 @@ const classBox = createClassBox({
   seriesText: $('classSeriesText'), resetButton: $('btnClassAuto')
 });
 
+const setMode = (edit) => $('editor').classList.toggle('editing', edit);
+$('btnEdit').onclick = () => setMode(true);
+
+async function showSheet(book) {
+  const books = await ensureSuggestions(await getBooks());
+  const current = books.find((b) => b.id === book.id) ?? book;
+  if (editing?.id !== book.id) return;
+  renderSheet({ title: $('sheetTitle'), sub: $('sheetSub'), chips: $('sheetChips'), info: $('sheetInfo') },
+    current, classifyAll(books).get(current.id));
+}
+
 async function loadClass(book) {
   const books = await ensureSuggestions(await getBooks());
   const current = books.find((b) => b.id === book.id) ?? book;
@@ -374,7 +396,11 @@ function openEditor(book) {
   $('relations').replaceChildren();
   showRelations(book).catch(showError);
   renderCover();
+  showSheet(book).catch(showError);
+  // Un livre à saisir s'ouvre directement en modification.
+  setMode(book.isDraft === true || (book.lookup === 'notfound' && !book.title));
   $('editor').showModal();
+  $('editor').scrollTop = 0;
   showNotices(book).catch(showError);
 }
 
@@ -398,6 +424,7 @@ function updateOpenEditor(book) {
     loadClass(book).catch(showError);
   }
   renderCover();
+  showSheet(book).catch(showError);
   showRelations(book).catch(showError);
   showNotices(book).catch(showError);
 }
@@ -567,5 +594,6 @@ refresh()
       if (failed) status('Recherche incomplète : nouvel essai plus tard');
     }
     await refresh();
+    await showSession();
   }))
   .catch(showError);
